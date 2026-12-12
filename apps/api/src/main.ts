@@ -1,5 +1,6 @@
 import { createPool } from "@trestel/db";
 import { createAssessmentStore } from "@trestel/db/assessments";
+import { createRoomStore } from "@trestel/db/rooms";
 import { createSessionStore } from "@trestel/db/sessions";
 import { createApi } from "./app.ts";
 import { registerAssessmentRoutes } from "./assessments.ts";
@@ -7,6 +8,7 @@ import { registerSessionRoutes } from "./auth.ts";
 import { readConfig } from "./config.ts";
 import { createReadiness, dependencyProbes } from "./readiness.ts";
 
+import { registerRoomRoutes } from "./rooms.ts";
 
 async function start() {
   const config = readConfig(process.env);
@@ -23,6 +25,7 @@ async function start() {
   const sessions = createSessionStore(pool);
   registerSessionRoutes(app, sessions, config.origin);
   registerAssessmentRoutes(app, createAssessmentStore(pool), sessions, config.origin);
+  registerRoomRoutes(app, createRoomStore(pool), sessions, config.origin);
   await app.listen({ host: "127.0.0.1", port: config.apiPort });
 
   let closing = false;

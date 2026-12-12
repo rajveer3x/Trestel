@@ -14,6 +14,10 @@
     "./assessments": {
       "development": "./src/assessments.ts",
       "default": "./dist/assessments.js"
+    },
+    "./rooms": {
+      "development": "./src/rooms.ts",
+      "default": "./dist/rooms.js"
     }
   },
   "dependencies": {

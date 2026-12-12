@@ -121,6 +121,19 @@ To try conflict recovery, open the same saved draft in two tabs, change the titl
 
 Run `pnpm test:assessment` with Chromium installed. It creates a disposable PostgreSQL stack and runs the owner-scoped HTTP, pagination, validation and two-tab browser checks. It removes its database and volume after the run.
 
+## Create an interview
+
+After `pnpm db:migrate`, provision a local owner and install their copy of the reviewed **First occurrence** publication.
+
+```sh
+pnpm auth:issue --role owner --alias Raj
+pnpm db:seed --owner-alias Raj
+```
+
+Issue the credential in an interactive terminal. The seed command reuses the same publication on later runs. Sign in and visit [the interview dashboard](https://localhost:5173/interviews). Choose **New interview**, select **First occurrence**, confirm **Version 1**, then choose **Create interview**. The resulting `/rooms/<id>` lobby shows the pinned version, duration, language and participant slots. Use **Interviews** to find and reopen the same room. A second owner opening that URL sees an unavailable-room message.
+
+Run `pnpm test:interviews` with Chromium installed to repeat the HTTP and browser acceptance checks, including tied timestamps and a dropped create response. The verifier removes its disposable database and volume.
+
 ## Database
 
 Start the local PostgreSQL service and run the migration and seed commands from
@@ -134,7 +147,7 @@ pnpm db:seed
 pnpm db:status
 ```
 
-Expect `0 pending migrations, 4 applied` and `1 published seed, seed version 1`.
+Expect `0 pending migrations, 5 applied` and `1 published seed, seed version 1` before installing any per-owner copies.
 The first run loads the baseline, separate service grants and the reviewed
 30-minute First occurrence assessment. Repeating either command preserves
 existing data and the seed's IDs. The seed carries no sign-in credentials.
@@ -175,6 +188,8 @@ differs, recover the original applied file before continuing. Add a new numbered
 migration for subsequent schema changes.
 
 Migrations 003 and 004 add grants over existing tables. Migration 004 also adds an index for published version history. An application rollback can retain both migrations. To remove the grants or index, stop the affected API and reverse them in a new migration so the applied ledger stays valid.
+
+Migration 005 adds room creation grants and an optional request key on each room. An application rollback can retain the migration and existing rooms. To remove those grants or the key, stop room creation and use a new migration. Keep the key data if further create retries must still resolve to the original rooms.
 
 Before changes to retained data, stop writers and save a protected backup.
 The following example keeps the archive private and restores it into a new

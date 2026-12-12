@@ -28,6 +28,10 @@ Migration 003 grants the app role read access to selected identity columns, perm
 
 Migration 004 gives the app role access to draft columns and published version metadata. Authoring queries scope every read and write by the authenticated owner. A save locks the row, compares `edit_version` and increments it only after accepting the edit. New case values are stored as JSONB in `inputValue` and `expectedValue`. The read projection serializes them to JSON text and supports the seed’s older text fields. Published versions and their fixtures keep their existing write restrictions.
 
+Migration 005 adds a unique non-null room creation key per owner. Room creation resolves the publication under the authenticated owner, inserts the room and its owner participant in one transaction, and uses the existing composite foreign key to enforce publication ownership. Lists order by creation timestamp and room UUID, with both fields in the cursor. The guest projection reads participant membership and omits review status. The role grants expose review status and ordering columns without the review body.
+
+The administrator can install the reviewed seed for a provisioned local owner using `pnpm db:seed --owner-alias`. Each copy has its own immutable version ID and fixture set and a ledger entry. Repeating the command preserves existing drafts and publications.
+
 Room deletion revokes outstanding invitations and scoped guest sessions in the same transaction as the deletion marker. Private room reads and the copilot consent view exclude deleted rooms. Physical cleanup remains a later feature.
 
 ## Execution and reviewer evidence

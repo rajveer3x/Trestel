@@ -271,6 +271,7 @@ export function Account({ requiredRole }: { requiredRole: "owner" | "operator" }
           </p>
           {requiredRole === "owner" && (
             <nav className="account-links" aria-label="Workspace">
+              <Link to="/interviews">Interviews</Link>
               <Link to="/assessments">Assessments</Link>
             </nav>
           )}

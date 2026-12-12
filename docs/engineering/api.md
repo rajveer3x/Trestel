@@ -31,8 +31,8 @@ A dash means no body. Types are named exactly as in the contract. Time is UTC. I
 | `POST /v1/assessments/{assessmentId}/publish` | owner | Publish | 201 Version | Require matching passed validation and complete rubric. |
 | `POST /v1/assessments/{assessmentId}/blueprint` | owner | Prepare | 202 Draft |  |
 | `POST /v1/assessments/{assessmentId}/question` | owner | QuestionRequest | 202 Draft | Require a reviewed blueprint on this assessment. |
-| `GET /v1/rooms` | owner | — | 200 RoomPage |  |
-| `POST /v1/rooms` | owner | NewRoom | 201 Room |  |
+| `GET /v1/rooms` | owner | — | 200 RoomPage | Optional state and creationKey filters. |
+| `POST /v1/rooms` | owner | NewRoom | 201 Room | Pin an owned publication. An optional UUID Idempotency-Key identifies the create attempt. |
 | `GET /v1/rooms/{roomId}` | pair | — | 200 Room | Omit reviewStatus for guests. |
 | `GET /v1/rooms/{roomId}/problem` | pair | — | 200 Problem | Available after Start. |
 | `DELETE /v1/rooms/{roomId}` | owner | — | 204 — | End access immediately and queue physical cleanup. |
@@ -92,7 +92,9 @@ Reusing that key with a changed body yields HTTP 409.
 - **429** — rate_limited, budget_exceeded.
 - **503** — unavailable.
 
-For 400, 413, 415 or 422 correct the body. For 401 return to sign-in. For 403 or 404 stop. For 409 reload current state without discarding unsaved edits. Honor Retry-After on 429. Back off on 503 and reconcile uncertain writes before retrying. Only the submission endpoint guarantees request-key replay. Never expose raw driver errors.
+For 400, 413, 415 or 422 correct the body. For 401 return to sign-in. For 403 or 404 stop. For 409 reload current state without discarding unsaved edits. Honor Retry-After on 429. Back off on 503 and reconcile uncertain writes before retrying. Never expose raw driver errors.
+
+Room creation accepts an optional UUID `Idempotency-Key` per owner. After an uncertain response, query `GET /v1/rooms?creationKey=<key>` before resending. A matching retry returns the existing accessible room. Reusing the key with another owned publication returns 409 `key_conflict`. Keys are retained with the rooms. Room responses include the pinned publication number, language and creation time. Guest presence reflects the candidate participant row. Review status appears only in the owner projection.
 
 The HTTP body ceiling is 26 MiB for assessment authoring and 128 KiB for other JSON requests. Enforce source byte limits after decoding. Fixture input and expected are JSON-encoded strings. Parse once to JSON values before storing. Cap the decoded input at 2 MiB per case. Compare exactly one parsed JSON integer for the reference task. Require at least one public and one hidden case on publish. Allow incomplete authoring drafts. Keep draft-only reference source off all published projections. An owner can prepare a draft manually. A successful validation must refer to the current edit version and runtime digest.
 

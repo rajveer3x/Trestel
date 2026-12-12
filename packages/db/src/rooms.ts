@@ -1,0 +1,152 @@
+import type { Room, RoomState } from "@trestel/contracts";
+import type { Pool, PoolClient } from "pg";
+import { inTransaction, type Position } from "./index.ts";
+
+type RoomRow = {
+  id: string;
+  version_id: string;
+  title: string;
+  state: RoomState;
+  duration_min: number;
+  guest_joined: boolean;
+  ai_allowed: boolean;
+  version_number: number;
+  language: "javascript";
+  created_at: Date;
+  started_at: Date | null;
+  ends_at: Date | null;
+  ended_at: Date | null;
+  review_status?: "draft" | "final" | null;
+};
+type Viewer = { userId: string; role: "owner" | "candidate" };
+type RoomFilter = { state?: RoomState; creationKey?: string };
+
+const fields = `
+  r.id, r.version_id, v.title, r.state, v.duration_min, v.number AS version_number, v.language,
+  r.created_at, r.started_at, r.ends_at, r.ended_at,
+  (guest.user_id IS NOT NULL) AS guest_joined, COALESCE(guest.ai_allowed, false) AS ai_allowed
+`;
+const joins = `
+  FROM trestel.rooms r
+  JOIN trestel.assessment_versions v ON v.id = r.version_id AND v.owner_id = r.owner_id
+  LEFT JOIN trestel.participants guest ON guest.room_id = r.id AND guest.role = 'candidate'
+`;
+const review = `(SELECT status FROM trestel.reviews
+  WHERE room_id = r.id AND owner_id = r.owner_id ORDER BY version DESC LIMIT 1) AS review_status`;
+
+function project(row: RoomRow): Room {
+  return {
+    id: row.id,
+    versionId: row.version_id,
+    title: row.title,
+    state: row.state,
+    durationMin: row.duration_min,
+    guestJoined: row.guest_joined,
+    aiAllowed: row.ai_allowed,
+    createdAt: row.created_at.toISOString(),
+    versionNumber: row.version_number,
+    language: row.language,
+    ...(row.started_at && { startedAt: row.started_at.toISOString() }),
+    ...(row.ends_at && { endsAt: row.ends_at.toISOString() }),
+    ...(row.ended_at && { endedAt: row.ended_at.toISOString() }),
+    ...(row.review_status && { reviewStatus: row.review_status }),
+  };
+}
+
+async function readRoom(db: Pool | PoolClient, viewer: Viewer, id: string) {
+  // The candidate query does not select review status at all.
+  const owner = viewer.role === "owner";
+  const {
+    rows: [row],
+  } = await db.query<RoomRow>(
+    `
+    SELECT ${fields}${owner ? `, ${review}` : ""}
+    ${joins}
+    WHERE r.id = $1 AND r.deleted_at IS NULL AND ${owner ? "r.owner_id" : "guest.user_id"} = $2
+  `,
+    [id, viewer.userId],
+  );
+  return row && project(row);
+}
+
+export function createRoomStore(pool: Pool) {
+  return {
+    get(viewer: Viewer, id: string) {
+      return readRoom(pool, viewer, id);
+    },
+
+    async list(ownerId: string, filter: RoomFilter, limit: number, after?: Position) {
+      const { rows } = await pool.query<RoomRow & { sort_time: string }>(
+        `
+        SELECT ${fields}, ${review}, r.created_at::text AS sort_time
+        ${joins}
+        WHERE r.owner_id = $1 AND r.deleted_at IS NULL
+          AND ($2::text IS NULL OR r.state = $2)
+          AND ($3::uuid IS NULL OR r.creation_key = $3)
+          AND ($4::timestamptz IS NULL OR (r.created_at, r.id) < ($4, $5::uuid))
+        ORDER BY r.created_at DESC, r.id DESC LIMIT $6
+      `,
+        [
+          ownerId,
+          filter.state ?? null,
+          filter.creationKey ?? null,
+          after?.time ?? null,
+          after?.id ?? null,
+          limit + 1,
+        ],
+      );
+      const page = rows.slice(0, limit);
+      const last = page.at(-1);
+      return {
+        items: page.map(project),
+        next: last && rows.length > limit ? { time: last.sort_time, id: last.id } : undefined,
+      };
+    },
+
+    create(ownerId: string, versionId: string, creationKey?: string) {
+      return inTransaction(pool, async (client) => {
+        const version = await client.query(
+          "SELECT id FROM trestel.assessment_versions WHERE id = $1 AND owner_id = $2",
+          [versionId, ownerId],
+        );
+        if (!version.rowCount) return { state: "missing" } as const;
+        const {
+          rows: [inserted],
+        } = await client.query<{ id: string }>(
+          `
+          INSERT INTO trestel.rooms (owner_id, version_id, creation_key) VALUES ($1, $2, $3)
+          ON CONFLICT (owner_id, creation_key) WHERE creation_key IS NOT NULL DO NOTHING
+          RETURNING id
+        `,
+          [ownerId, versionId, creationKey ?? null],
+        );
+
+        if (inserted) {
+          await client.query(
+            "INSERT INTO trestel.participants (room_id, user_id, role) VALUES ($1, $2, 'owner')",
+            [inserted.id, ownerId],
+          );
+          const room = await readRoom(client, { userId: ownerId, role: "owner" }, inserted.id);
+          if (!room) throw new Error("Created room is unavailable.");
+          return { state: "created", room } as const;
+        }
+
+        // A concurrent matching insert has committed before this next statement can read it.
+        const {
+          rows: [existing],
+        } = await client.query<{ id: string; version_id: string }>(
+          `
+          SELECT id, version_id FROM trestel.rooms WHERE owner_id = $1 AND creation_key = $2
+        `,
+          [ownerId, creationKey],
+        );
+        if (!existing) return { state: "missing" } as const;
+        if (existing.version_id !== versionId) return { state: "conflict" } as const;
+        const room = await readRoom(client, { userId: ownerId, role: "owner" }, existing.id);
+        return room ? ({ state: "created", room } as const) : ({ state: "missing" } as const);
+      });
+    },
+  };
+}
+
+export type RoomStore = ReturnType<typeof createRoomStore>;

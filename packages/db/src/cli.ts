@@ -182,6 +182,15 @@ COMMIT;`);
     console.log(output || "Migrations already current.");
     return;
   }
+  const seedOptions = parseArgs({
+    args: process.argv.slice(3),
+    options: { "owner-alias": { type: "string" } },
+  }).values;
+  const ownerAlias = seedOptions["owner-alias"]?.trim().normalize("NFC");
+  if (seedOptions["owner-alias"] !== undefined && !ownerAlias) {
+    throw new Error("Provide the alias of a provisioned owner.");
+  }
+  const ownerSeed = ownerAlias ? readFileSync(new URL("seed/first-occurrence-owner.sql", root), "utf8") : "";
   const { runtimeImage: _image, ...manifest } = JSON.parse(
     readFileSync(new URL("seed/manifest.json", root), "utf8"),
   ) as Record<string, string | number>;
@@ -193,15 +202,19 @@ ${checkLedger}
 SELECT count(*) = ${migrations.length} AS current FROM schema_migrations \\gset
 \\if :current
 ${readFileSync(new URL("seed/first-occurrence.sql", root), "utf8")}
+${ownerSeed}
 \\else
 DO $$ BEGIN RAISE EXCEPTION 'Run migrations first' USING ERRCODE = 'P0202'; END $$;
 \\endif
 COMMIT;`,
     {
       ...Object.fromEntries(Object.entries(manifest).map(([key, value]) => [key, String(value)])),
+      ...(ownerAlias && { ownerSubject: `local:owner:${ownerAlias}` }),
     },
   );
-  console.log("First occurrence published, seed version 1.");
+  console.log(ownerAlias
+    ? "First occurrence version 1 is available to the owner."
+    : "First occurrence published, seed version 1.");
 }
 
 try {
@@ -213,7 +226,9 @@ try {
       ? "Migration history differs from the files. Restore the original migration files."
       : message.includes("(P0202)")
         ? "Run pnpm db:migrate before seeding."
-        : message,
+        : message.includes("(P0203)")
+          ? "Provision a local owner with that alias before seeding."
+          : message,
   );
   process.exitCode = 1;
 }

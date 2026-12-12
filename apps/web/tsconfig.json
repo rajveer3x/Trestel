@@ -23,6 +23,7 @@
     "test",
     "auth-test",
     "assessment-test",
+    "interview-test",
     "*.ts"
   ],
   "exclude": [

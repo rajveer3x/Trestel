@@ -7,6 +7,8 @@ import { ApiStatus } from "./ApiStatus.tsx";
 import { Account, SessionLayout, SignIn } from "./Session.tsx";
 import { AssessmentEditor } from "./AssessmentEditor.tsx";
 import { AssessmentLibrary } from "./AssessmentLibrary.tsx";
+import { InterviewRoom, InterviewWorkspace } from "./InterviewWorkspace.tsx";
+import { NewInterview } from "./NewInterview.tsx";
 import { OwnerWorkspace } from "./OwnerWorkspace.tsx";
 import "./styles.css";
 
@@ -40,6 +42,9 @@ type AppRoute = RouteObject & {
     | "/assessments"
     | "/assessments/new"
     | "/assessments/:assessmentId"
+    | "/interviews"
+    | "/interviews/new"
+    | "/rooms/:roomId"
     | "/dev/ui"
     | "*";
   children?: AppRoute[];
@@ -52,9 +57,12 @@ const routes: AppRoute[] = [
       { path: "/sign-in", element: <SignIn /> },
       { path: "/account", element: <Account requiredRole="owner" /> },
       { path: "/ops", element: <Account requiredRole="operator" /> },
+      { path: "/rooms/:roomId", element: <InterviewRoom /> },
       {
         element: <OwnerWorkspace />,
         children: [
+          { path: "/interviews", element: <InterviewWorkspace /> },
+          { path: "/interviews/new", element: <NewInterview /> },
           { path: "/assessments", element: <AssessmentLibrary /> },
           { path: "/assessments/new", element: <AssessmentEditor /> },
           { path: "/assessments/:assessmentId", element: <AssessmentEditor /> },

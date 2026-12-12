@@ -52,12 +52,14 @@ CREATE TABLE rooms (
  next_seq bigint NOT NULL DEFAULT 1 CHECK(next_seq>0), created_at timestamptz NOT NULL DEFAULT now(),
  started_at timestamptz, ends_at timestamptz, ended_at timestamptz,
  deleted_at timestamptz, purge_at timestamptz NOT NULL DEFAULT now()+interval '7 days',
+ creation_key uuid,
  UNIQUE(id,version_id), UNIQUE(id,owner_id),
  FOREIGN KEY(version_id,owner_id) REFERENCES assessment_versions(id,owner_id),
  CHECK((state='lobby' AND started_at IS NULL AND ended_at IS NULL) OR
  (state='live' AND started_at IS NOT NULL AND ended_at IS NULL) OR
  (state='ended' AND ended_at IS NOT NULL))
 );
+CREATE UNIQUE INDEX rooms_creation_key ON rooms(owner_id,creation_key) WHERE creation_key IS NOT NULL;
 CREATE INDEX rooms_owner ON rooms(owner_id,created_at DESC,id DESC) WHERE deleted_at IS NULL;
 CREATE INDEX rooms_purge ON rooms(purge_at);
 CREATE INDEX rooms_deadline ON rooms(ends_at) WHERE state='live';
