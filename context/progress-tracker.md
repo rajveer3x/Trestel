@@ -1,10 +1,10 @@
 # Trestel build order
 
-**Next up is [02 Migrations, data ownership and seed](feature-specs/02-database.spec.md).** Feature 01 is verified locally. The remaining 26 units are planned. See the [local setup and verification commands](../README.md). Deployment and interview workload measurements remain open.
+**Next up is [03 The shared interface and responsive shell](feature-specs/03-interface.spec.md).** Features 01 and 02 are verified locally. The remaining 25 units are planned. See the [local setup and verification commands](../README.md). Deployment and interview workload measurements remain open.
 
 ## How to run one feature
 
-> Implement context/feature-specs/02-database.spec.md. Read AGENTS.md and the six context files first. Run the acceptance checks, update the tracker and give me the four-part learning handoff.
+> Implement context/feature-specs/03-interface.spec.md. Read AGENTS.md and the six context files first. Run the acceptance checks, update the tracker and give me the four-part learning handoff.
 
 For subsequent features, replace the path with the next linked file. The previous spec is the entry condition, including its earlier dependencies. Check its actual behavior before starting. Work through the sequence one file per request. The guide at [docs/engineering](../docs/engineering/README.md) explains which source controls each decision.
 
@@ -13,7 +13,7 @@ For subsequent features, replace the path with the next linked file. The previou
 | Feature | Milestone | Requirements | Status |
 | --- | --- | --- | --- |
 | [01 Workspace, API and local services](feature-specs/01-foundation.spec.md) | M0 | R7 | Verified |
-| [02 Migrations, data ownership and seed](feature-specs/02-database.spec.md) | M0 | R1, R2 | Planned |
+| [02 Migrations, data ownership and seed](feature-specs/02-database.spec.md) | M0 | R1, R2 | Verified |
 | [03 The shared interface and responsive shell](feature-specs/03-interface.spec.md) | M0 | R2, R3 | Planned |
 | [04 Sign-in, sessions and authorization](feature-specs/04-authentication.spec.md) | M1 | R2 | Planned |
 | [05 Assessment library and question editor](feature-specs/05-assessment-authoring.spec.md) | M1 | R1 | Planned |
@@ -50,6 +50,7 @@ Use Planned, In progress, Blocked or Verified. For an external dependency, recor
 | --- | --- | --- | --- |
 | 11 Dec 2026 | Planning | Six shared context files, numbered implementation specs and engineering references | Implement 01. |
 | 11 Dec 2026 | 01 Foundation · M0 · R7 | [Clean install, HTTP contracts and service failure drills](#01-foundation--11-dec-2026) passed locally. | Start [02](feature-specs/02-database.spec.md) on request with the migration ledger and role boundaries. |
+| 11 Dec 2026 | 02 Database · M0 · R1, R2 | [Migration, seed, role grants and restore checks](#02-database--11-dec-2026) passed on disposable PostgreSQL. | Start [03](feature-specs/03-interface.spec.md) on request with the shared interface shell. |
 
 ### 01 Foundation · 11 Dec 2026
 
@@ -58,6 +59,13 @@ Use Planned, In progress, Blocked or Verified. For an external dependency, recor
 - **Real services.** The [verifier](../scripts/verify-health.ts) recorded live/ready 200/200 initially. With Redis stopped it recorded 200/503 (readiness 5 ms), then 200 on readiness after restart. With PostgreSQL stopped it recorded 200/503 (readiness 3 ms), then 200 on restoration. One API process served the entire drill and exited 0 on SIGTERM. No test credentials appeared in HTTP responses or API logs. Temporary volumes were removed. These are individual local observations. Scale targets remain unmeasured.
 - **Manual reproduction.** Ran `docker compose up -d postgres redis` and `pnpm dev`. In a second terminal ran `curl -i http://localhost:3000/health/live` and `curl -i http://localhost:3000/health/ready`. Repeated the [stop/start loop](../README.md#try-an-outage) for each dependency. The same PID recovered both times. Ctrl+C logged `API stopped` and exited 0. The compiled API also returned 200 with generated local passwords and safe 503s with each deliberately incorrect password. Removed only the disposable stack with `docker compose down --volumes`.
 - **Trade-off and limits.** [Readiness](../apps/api/src/readiness.ts) opens fresh connections per overlapping group, adding connection overhead while bounding work and avoiding stale retries. A 900 ms probe budget leaves room for the HTTP response. The [CI workflow](../.github/workflows/foundation.yml) was added and its checks ran locally. Hosted GitHub Actions was not run from this unversioned workspace. No deployment, interview features or load tests were attempted.
+
+### 02 Database · 11 Dec 2026
+
+- **Migration and seed.** Ran `docker compose up -d --wait postgres`, `pnpm db:migrate` twice, `pnpm db:seed` twice and `pnpm db:status` on disposable PostgreSQL 17.12. Status moved from 2 pending to `0 pending migrations, 2 applied` and `1 published seed, seed version 1`. Compared [001](../packages/db/migrations/001_baseline.sql) with the SQL baseline and matched all 23 tables, constraints, indexes and the public examples view. Repeated runs preserved IDs, timestamps, counts and unrelated rows. Tested refusal before migration and on a mismatched ledger checksum, then recovered with the original checksum.
+- **Permissions and integrity.** `pnpm test:db` passed all 8 reported tests, including the suite and seven subtests. Authenticated as the migration role and each of the five runtime roles. The application projection matched OpenAPI Problem and omitted hidden values and reference source. The grader read 2 public and 4 hidden cases. Runtime roles could not rewrite the publication, and PostgreSQL rejected the fourth attempt, foreign revision, second final review and duplicate outcome. A concurrent duplicate request produced one insert and one uniqueness violation. Concurrent room edits received distinct sequence values and a failed duplicate event rolled its sequence increment back.
+- **Restore and regression.** Ran `pg_dump`, `createdb`, `pg_restore --single-transaction --exit-on-error` and checked the restored seed row and both migration checksums before removing the disposable databases, containers, volumes and backup. The [README](../README.md#database) includes reproduction and recovery commands. `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (5 passed), `pnpm build` and `pnpm verify:health` (1 passed) also passed.
+- **Decisions and limits.** Local administration uses the container socket, a dedicated schema owner and passwordless-by-default runtime logins whose credentials can be provisioned separately. The advisory lock serializes migration and seed. The room-row lock serializes writes within a room. Added the database suite to CI. Hosted GitHub Actions was not run from this unversioned workspace. Verified the [seed image index](../packages/db/seed/manifest.json) in the registry, with sandbox execution checks pending Feature 13.
 
 ## Release criteria
 

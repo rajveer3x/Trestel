@@ -1,6 +1,6 @@
 # PostgreSQL data design
 
-[Executable baseline](schema.sql) defines 23 tables, column types, defaults, constraints, a public fixture view and access indexes. Run once against an empty disposable PostgreSQL database. This is a proposed schema. Split it into numbered migrations as each milestone lands. The diagrams show logical relationships and omit redundant owner foreign keys. The SQL controls physical keys.
+[Executable baseline](schema.sql) defines 23 tables, column types, defaults, constraints, a public fixture view and access indexes. The [migration directory](../../packages/db/migrations) applies the baseline once and adds the migration and seed ledgers and service grants. Use the [database commands](../../README.md#database) for installation. The diagrams show logical relationships and omit redundant owner foreign keys. The SQL controls physical keys.
 
 ## Identity, publication and room history
 
@@ -48,7 +48,7 @@ One outbox entry refers to exactly one dispatch target. The AI scope is either a
 
 ## Write transactions
 
-1. **Publish.** Lock the assessment. Match edit_version, validation owner, version, image and passed state. Validate the rubric has exactly four unique dimensions and 2–12 ordered cases with both visibilities. Allocate the next publication number and insert version plus cases atomically. Bind the published version to validation_id and return that version on a repeated publication. Only the reviewed seed may omit the validation link. A later save increments edit_version. Reject obsolete validation work. The first rooms can use a bundled, pre-reviewed seed loaded by a migration. Interactive publication of custom code requires spec 15.
+1. **Publish.** Lock the assessment. Match edit_version, validation owner, version, image and passed state. Validate the rubric has exactly four unique dimensions and 2–12 ordered cases with both visibilities. Allocate the next publication number and insert version plus cases atomically. Bind the published version to validation_id and return that version on a repeated publication. Only the reviewed seed may omit the validation link. A later save increments edit_version. Reject obsolete validation work. The first rooms can use the bundled question loaded by `pnpm db:seed`. Interactive publication of custom code requires spec 15.
 2. **Invite.** Lock the lobby room. Revoke unused invites including expired ones before replacement. On redemption conditionally set redeemed_at only if valid, unused and unrevoked. Require exactly one row, insert a pseudonymous guest, participant and hashed session, then commit. A losing transaction rolls back entirely. Verify the owner participant matches rooms.owner_id and roles match users.role.
 3. **Write an event.** Lock the room, reject deletion or disallowed state, increment next_seq and use the previous value. Insert the event and the dependent revision, note or dispatch in that transaction. A start event stores an initial snapshot. Order by room sequence even when timestamps tie. System events use a null actor.
 4. **Dispatch.** Claim due outbox rows in short batches with FOR UPDATE SKIP LOCKED. Advance available_at to hold a temporary claim. Commit before contacting Redis. Mark delivery only after confirmation. Periodically recover expired claims. Repeated delivery is expected.
@@ -69,6 +69,8 @@ One outbox entry refers to exactly one dispatch target. The AI scope is either a
 For descending timestamp and ID cursors use descending ID consistently in migrations. Verify with EXPLAIN ANALYZE on fixtures sized to the workload. Do not index raw source, model text or event payloads by default.
 
 Use a migration role for DDL. Revoke blanket table access from application identities. Give the room process access to membership, event and checkpoint operations. Expose constrained procedures or views for protected writes and public reads. Allow only the trusted grader to read published hidden cases. The API authoring module may write owner-scoped drafts. Deny UPDATE and DELETE on published versions, cases, events, revisions, outcomes and review versions to runtime roles. A separately authenticated purge role handles expiry. Schema constraints cannot enforce all these grants, state transitions or object-level permissions.
+
+Feature 02 uses a dedicated `trestel` schema owned by `trestel_migrator`. The application role reads public problems and membership columns. The room role can append shared edits, update `next_seq` and read the shared event view. The grader reads raw published cases and runtime metadata. The copilot can inspect consent and the cleanup role can read expiry metadata. Expand each role's grants when its write operations land. Repositories accept trusted IDs from the calling service and enforce room membership where they build the public projection or append an edit.
 
 ## Expiry and recovery
 

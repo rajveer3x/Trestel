@@ -14,6 +14,8 @@ Use [Threat model](../../docs/engineering/security.md), [Protocols and diagrams]
 
 1. Provision a reproducible local Linux VM or isolated Linux host using existing hardware. Keep host shares, personal files, control sockets and app secrets out. Install and verify the pinned sandbox runtime and compatible Node image. Give only the trusted supervisor runtime control. Document architecture and resource checks.
 
+   Use the exact image index digest from the [Feature 02 seed manifest](../../packages/db/seed/manifest.json) for the seeded assessment. Verify the index digest and the Linux platform manifest it selects in runner preflight before accepting execution.
+
 2. Implement the private mutually authenticated case and cancellation protocol. Accept only a fixed policy, matching digest, bounded source, one input and deadline. Enforce the full security reference inside and outside the sandbox. Stream bounded output, classify exit causes and clean up the whole instance on every path.
 
 3. Build runtime preflight and a watchdog independent of the grader. Add an orphan sweeper keyed by attempt and deadline. Return unavailable if any required isolation control fails. Provide inspector logs with IDs, effective limits and teardown state, free of submitted content.

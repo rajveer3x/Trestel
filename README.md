@@ -1,6 +1,6 @@
 # Trestel
 
-Feature 01 provides a local Fastify API and two health endpoints. The [build tracker](context/progress-tracker.md) lists the remaining interview features.
+Trestel has a local Fastify API, health endpoints and a PostgreSQL workspace with a seeded reference assessment. The [build tracker](context/progress-tracker.md) lists the remaining interview features.
 
 ## Prerequisites
 
@@ -71,3 +71,75 @@ pnpm verify:health
 The unit suite covers validation, [OpenAPI](docs/engineering/openapi.json) responses, redaction and stalled sockets. The build emits JavaScript in each package's `dist/`. To run the compiled API against the development services, use `node --env-file=.env.example --env-file-if-exists=.env apps/api/dist/main.js`.
 
 The verifier creates a unique Compose project with temporary credentials, free loopback ports and disposable volumes. It starts one API, checks both outages and recoveries, checks responses and API logs for leaked credentials, verifies SIGTERM shutdown and removes its own stack. These are functional checks. They do not measure interview workload capacity.
+
+## Database
+
+Start the local PostgreSQL service and run the migration and seed commands from
+the workspace root.
+
+```sh
+docker compose up -d --wait postgres
+pnpm db:migrate
+pnpm db:seed
+pnpm db:seed
+pnpm db:status
+```
+
+Expect `0 pending migrations, 2 applied` and `1 published seed, seed version 1`.
+The first run loads the baseline, separate service grants and the reviewed
+30-minute First occurrence assessment. Repeating either command preserves
+existing data and the seed's IDs. The seed carries no sign-in credentials.
+
+The commands use the PostgreSQL administrator socket inside the container.
+DDL and seed writes run as the `trestel_migrator` schema owner. The roles
+`trestel_app`, `trestel_room`, `trestel_grader`, `trestel_copilot` and
+`trestel_cleanup` have separate grants and start without passwords. To provision
+a service that needs a connection, run
+`docker compose exec postgres psql -U postgres -d trestel`, set its password
+interactively with `\password trestel_app` (or the appropriate role), and keep
+that credential in its server environment. Keep the administrator socket and
+migration role away from runtime services. Feature 01 readiness continues to use
+the separate `trestel_health` account.
+
+The [seed manifest](packages/db/seed/manifest.json) pins the reviewed assessment
+to a specific Linux Node image index. Feature 13 must verify that digest and the
+selected platform image before execution.
+
+### Database checks
+
+```sh
+pnpm test:db
+```
+
+This starts a fresh PostgreSQL container under a unique Compose project with its
+own volume and a loopback port. It exercises real logins, repeats migration and
+seed, and checks the public projection, protected writes, sequence allocation
+and database constraints. Look for the test that rejects a foreign-room revision
+with PostgreSQL error `23503` and constraint `submissions_room_id_revision_id_fkey`.
+The test removes its database and volume on exit.
+
+### Migration failure and restore
+
+Migration SQL and its ledger entries commit together. If a migration fails,
+correct the unapplied migration and rerun `pnpm db:migrate`. If a checksum
+differs, recover the original applied file before continuing. Add a new numbered
+migration for subsequent schema changes.
+
+Before changes to retained data, stop writers and save a protected backup.
+The following example keeps the archive private and restores it into a new
+database on the same PostgreSQL instance, where the service roles already exist.
+
+```sh
+umask 077
+docker compose exec -T postgres pg_dump -U postgres -Fc -n trestel trestel > trestel.backup
+docker compose exec -T postgres createdb -U postgres trestel_restore
+docker compose exec -T postgres pg_restore -U postgres --single-transaction --exit-on-error -d trestel_restore < trestel.backup
+docker compose exec -T postgres psql -U postgres -d trestel_restore -c 'SELECT name, seed_version, version_id FROM trestel.seed_ledger;'
+```
+
+Inspect the restored checksums and seed row before switching any service
+connection. With real interview data, reapply deletion records before restoring
+access. To clean up the rehearsal, run
+`docker compose exec -T postgres dropdb -U postgres trestel_restore` and remove
+the temporary archive when it is no longer needed. Use `docker compose down`
+to stop local services while keeping their data.

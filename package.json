@@ -9,11 +9,15 @@
   },
   "scripts": {
     "dev": "node --conditions=development --env-file=.env.example --env-file-if-exists=.env apps/api/src/main.ts",
-    "lint": "biome lint apps/api/src apps/api/test packages/contracts/src scripts",
+    "lint": "biome lint apps/api/src apps/api/test packages/contracts/src scripts packages/db/src packages/db/test",
     "typecheck": "tsc --noEmit --customConditions development",
     "test": "node --conditions=development --test apps/api/test/*.test.ts",
-    "build": "tsc -p packages/contracts && tsc -p apps/api",
-    "verify:health": "node --test scripts/verify-health.ts"
+    "build": "tsc -p packages/contracts && tsc -p apps/api && tsc -p packages/db",
+    "verify:health": "node --test scripts/verify-health.ts",
+    "db:migrate": "node packages/db/src/cli.ts migrate",
+    "db:status": "node packages/db/src/cli.ts status",
+    "db:seed": "node packages/db/src/cli.ts seed",
+    "test:db": "node --test packages/db/test/database.test.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
