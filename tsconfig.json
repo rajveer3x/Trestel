@@ -20,5 +20,8 @@
     "packages/*/src",
     "packages/*/test",
     "scripts"
+  ],
+  "exclude": [
+    "apps/web"
   ]
 }

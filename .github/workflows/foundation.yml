@@ -22,3 +22,5 @@ jobs:
       - run: pnpm build
       - run: pnpm verify:health
       - run: pnpm test:db
+      - run: pnpm --filter @trestel/web exec playwright install --with-deps chromium
+      - run: pnpm test:browser

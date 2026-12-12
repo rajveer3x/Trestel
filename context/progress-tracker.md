@@ -1,10 +1,10 @@
 # Trestel build order
 
-**Next up is [03 The shared interface and responsive shell](feature-specs/03-interface.spec.md).** Features 01 and 02 are verified locally. The remaining 25 units are planned. See the [local setup and verification commands](../README.md). Deployment and interview workload measurements remain open.
+**Next up is [04 Sign-in, sessions and authorization](feature-specs/04-authentication.spec.md).** Features 01–03 are verified locally. The remaining 24 units are planned. See the [local setup and verification commands](../README.md). Deployment and interview workload measurements remain open.
 
 ## How to run one feature
 
-> Implement context/feature-specs/03-interface.spec.md. Read AGENTS.md and the six context files first. Run the acceptance checks, update the tracker and give me the four-part learning handoff.
+> Implement context/feature-specs/04-authentication.spec.md. Read AGENTS.md and the six context files first. Run the acceptance checks, update the tracker and give me the four-part learning handoff.
 
 For subsequent features, replace the path with the next linked file. The previous spec is the entry condition, including its earlier dependencies. Check its actual behavior before starting. Work through the sequence one file per request. The guide at [docs/engineering](../docs/engineering/README.md) explains which source controls each decision.
 
@@ -14,7 +14,7 @@ For subsequent features, replace the path with the next linked file. The previou
 | --- | --- | --- | --- |
 | [01 Workspace, API and local services](feature-specs/01-foundation.spec.md) | M0 | R7 | Verified |
 | [02 Migrations, data ownership and seed](feature-specs/02-database.spec.md) | M0 | R1, R2 | Verified |
-| [03 The shared interface and responsive shell](feature-specs/03-interface.spec.md) | M0 | R2, R3 | Planned |
+| [03 The shared interface and responsive shell](feature-specs/03-interface.spec.md) | M0 | R2, R3 | Verified |
 | [04 Sign-in, sessions and authorization](feature-specs/04-authentication.spec.md) | M1 | R2 | Planned |
 | [05 Assessment library and question editor](feature-specs/05-assessment-authoring.spec.md) | M1 | R1 | Planned |
 | [06 Interview dashboard and room creation](feature-specs/06-interview-workspace.spec.md) | M1 | R1, R2 | Planned |
@@ -51,6 +51,7 @@ Use Planned, In progress, Blocked or Verified. For an external dependency, recor
 | 11 Dec 2026 | Planning | Six shared context files, numbered implementation specs and engineering references | Implement 01. |
 | 11 Dec 2026 | 01 Foundation · M0 · R7 | [Clean install, HTTP contracts and service failure drills](#01-foundation--11-dec-2026) passed locally. | Start [02](feature-specs/02-database.spec.md) on request with the migration ledger and role boundaries. |
 | 11 Dec 2026 | 02 Database · M0 · R1, R2 | [Migration, seed, role grants and restore checks](#02-database--11-dec-2026) passed on disposable PostgreSQL. | Start [03](feature-specs/03-interface.spec.md) on request with the shared interface shell. |
+| 11 Dec 2026 | 03 Interface · M0 · R2, R3 | [Browser, accessibility and outage checks](#03-interface--11-dec-2026) passed locally. | Start [04](feature-specs/04-authentication.spec.md) on request with session and authorization contracts. |
 
 ### 01 Foundation · 11 Dec 2026
 
@@ -66,6 +67,13 @@ Use Planned, In progress, Blocked or Verified. For an external dependency, recor
 - **Permissions and integrity.** `pnpm test:db` passed all 8 reported tests, including the suite and seven subtests. Authenticated as the migration role and each of the five runtime roles. The application projection matched OpenAPI Problem and omitted hidden values and reference source. The grader read 2 public and 4 hidden cases. Runtime roles could not rewrite the publication, and PostgreSQL rejected the fourth attempt, foreign revision, second final review and duplicate outcome. A concurrent duplicate request produced one insert and one uniqueness violation. Concurrent room edits received distinct sequence values and a failed duplicate event rolled its sequence increment back.
 - **Restore and regression.** Ran `pg_dump`, `createdb`, `pg_restore --single-transaction --exit-on-error` and checked the restored seed row and both migration checksums before removing the disposable databases, containers, volumes and backup. The [README](../README.md#database) includes reproduction and recovery commands. `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (5 passed), `pnpm build` and `pnpm verify:health` (1 passed) also passed.
 - **Decisions and limits.** Local administration uses the container socket, a dedicated schema owner and passwordless-by-default runtime logins whose credentials can be provisioned separately. The advisory lock serializes migration and seed. The room-row lock serializes writes within a room. Added the database suite to CI. Hosted GitHub Actions was not run from this unversioned workspace. Verified the [seed image index](../packages/db/seed/manifest.json) in the registry, with sandbox execution checks pending Feature 13.
+
+### 03 Interface · 11 Dec 2026
+
+- **Local entry.** Ran `pnpm dev` and confirmed the printed `https://localhost:5173/` origin and the `/dev/ui` gallery. HTTPS `/health/live` returned 200 through Fastify. The local self-signed certificate covers localhost and 127.0.0.1. Ctrl+C stopped both development processes. The socket check confirmed the original path, origin and subprotocol survive the proxy using a disposable upstream.
+- **Browser checks.** Installed Chromium with `pnpm --filter @trestel/web exec playwright install chromium`. `pnpm test:browser` passed all 9 tests after generating the three macOS arm64 screenshot baselines. Inspected rendered room views at 1440×900, 1024×768 and 390×844 and the workspace error state at desktop and phone widths. The suite checked real 200% Chromium tab zoom, keyboard order and skip focus, Escape and dialog focus return, pane resizing and persistence, reduced motion, unbroken IDs and 64 KiB output. Axe reported zero WCAG A/AA violations in the audited states. Separate browser contexts exercised interviewer and candidate previews.
+- **Recovery and production.** Stopped and restarted the real Fastify process while the browser stayed open. Retry reported the outage and then recovery with the title intact. The suite also exercised error-boundary retry and a test 403. The production preview at `https://localhost:4173/dev/ui` showed Page not found and the built JavaScript omitted gallery fixtures.
+- **Regression and scope.** `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (5 passed), `pnpm build`, `pnpm test:db` (8 passed) and `pnpm verify:health` (1 passed) passed. The shell keeps one code region mounted across responsive layouts and stores only pane widths in device-local browser storage. Preview roles and interview data are synthetic. Live authentication and collaboration remain later features. Hosted CI was configured and has yet to run. Other platforms capture screenshots for review, with pixel comparison configured for the Apple Silicon macOS baselines.
 
 ## Release criteria
 

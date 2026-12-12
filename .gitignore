@@ -7,3 +7,6 @@ dist/
 !.env.example
 *.log
 *.backup
+.local-https/
+playwright-report/
+test-results/

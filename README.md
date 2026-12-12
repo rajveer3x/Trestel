@@ -1,10 +1,10 @@
 # Trestel
 
-Trestel has a local Fastify API, health endpoints and a PostgreSQL workspace with a seeded reference assessment. The [build tracker](context/progress-tracker.md) lists the remaining interview features.
+Trestel has a React interface shell, a local Fastify API and a PostgreSQL workspace with a seeded reference assessment. The [build tracker](context/progress-tracker.md) lists the remaining interview features.
 
 ## Prerequisites
 
-Use Node.js 26.5.0 (see `.node-version`), pnpm 11.11.0, curl and a running Docker engine with the Compose plugin. Use a Compose version with `up --wait` and `start --wait`. Run the commands from the workspace root.
+Use Node.js 26.5.0 (see `.node-version`), pnpm 11.11.0, OpenSSL and curl. For the local stores and database checks, use a running Docker engine with a Compose version that supports `up --wait` and `start --wait`. Run the commands from the workspace root.
 
 - **macOS** — Use a Linux VM with Docker and Compose, such as Colima with the Docker CLI and Compose plugin. An existing Docker Desktop installation also works. Start the VM first.
 - **Linux** — Use Docker Engine with the Compose plugin. Run the commands as a user who can reach the daemon.
@@ -30,6 +30,8 @@ pnpm install --frozen-lockfile
 docker compose up -d postgres redis
 pnpm dev
 ```
+
+Open [the local development interface](https://localhost:5173/). The first run generates a development certificate for localhost in `.local-https/`. Your browser may ask you to accept the self-signed certificate for this local origin. Requests to `/health` and `/v1` go through the HTTPS web origin to the API, and room socket upgrades are forwarded to the collaboration service's reserved loopback port 3001.
 
 In a second terminal, wait for both services to show healthy in `docker compose ps`. Check the public endpoints.
 
@@ -71,6 +73,21 @@ pnpm verify:health
 The unit suite covers validation, [OpenAPI](docs/engineering/openapi.json) responses, redaction and stalled sockets. The build emits JavaScript in each package's `dist/`. To run the compiled API against the development services, use `node --env-file=.env.example --env-file-if-exists=.env apps/api/dist/main.js`.
 
 The verifier creates a unique Compose project with temporary credentials, free loopback ports and disposable volumes. It starts one API, checks both outages and recoveries, checks responses and API logs for leaked credentials, verifies SIGTERM shutdown and removes its own stack. These are functional checks. They do not measure interview workload capacity.
+
+## Interface gallery
+
+Run `pnpm dev` and open [the component gallery](https://localhost:5173/dev/ui). The gallery uses synthetic previews and can run without PostgreSQL or Redis. In **Live room**, use **Interviewer view** or **Candidate view** and switch the result state. At phone widths, focus **Code** and use Left and Right Arrow to move among panes. Open **Preview dialog** and press Escape to return focus to the opening button.
+
+In **Workspace**, enter an interview title. To rehearse an API outage with two terminals, run `pnpm dev:web` in the first and `pnpm dev:api` in the second in place of the combined command. Stop the API with Ctrl+C and choose **Retry connection**. The status reports the outage and the title stays in the field. Restart `pnpm dev:api` and retry again. Stop the development processes with Ctrl+C.
+
+To run browser checks, free ports 3000, 3001, 4173 and 5173 and install Chromium.
+
+```sh
+pnpm --filter @trestel/web exec playwright install chromium
+pnpm test:browser
+```
+
+On Linux use `playwright install --with-deps chromium` if browser system libraries are missing. The suite checks all viewports, actual Chromium tab zoom, keyboard behavior, contrast, API recovery and the built route. Apple Silicon macOS compares against the three versioned screenshots. Other platforms run the same interaction and accessibility checks and save screenshots in `apps/web/test-results/` for review.
 
 ## Database
 
