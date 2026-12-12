@@ -1,0 +1,77 @@
+# PostgreSQL data design
+
+[Executable baseline](schema.sql) defines 23 tables, column types, defaults, constraints, a public fixture view and access indexes. Run once against an empty disposable PostgreSQL database. This is a proposed schema. Split it into numbered migrations as each milestone lands. The diagrams show logical relationships and omit redundant owner foreign keys. The SQL controls physical keys.
+
+## Identity, publication and room history
+
+```mermaid
+erDiagram
+    USERS ||--o{ LOGIN_CREDENTIALS : receives
+    USERS ||--o{ SESSIONS : authenticates
+    USERS ||--o{ ASSESSMENTS : owns
+    ASSESSMENTS ||--o{ VALIDATIONS : tests
+    ASSESSMENTS ||--o{ ASSESSMENT_VERSIONS : publishes
+    ASSESSMENT_VERSIONS ||--|{ TEST_CASES : freezes
+    ASSESSMENT_VERSIONS ||--o{ ROOMS : supplies
+    USERS ||--o{ PARTICIPANTS : joins
+    ROOMS ||--|{ PARTICIPANTS : admits
+    ROOMS ||--o{ INVITES : issues
+    ROOMS ||--o{ ROOM_EVENTS : orders
+    ROOM_EVENTS ||--o| SNAPSHOTS : captures
+    ROOM_EVENTS ||--o| REVISIONS : checkpoints
+    ROOM_EVENTS ||--o{ NOTES : anchors
+```
+
+A version ID is also the fixture-set ID. It pins language, rubric, limits and image digest. The original authoring document uses the Content schema in [OpenAPI](openapi.json). The public version excludes referenceSource and raw hidden fixtures. The grader reads test_cases. Public responses use public_examples and a server-calculated hidden count.
+
+## Execution and reviewer evidence
+
+```mermaid
+erDiagram
+    REVISIONS ||--o{ SUBMISSIONS : fixes_source
+    SUBMISSIONS ||--o{ ATTEMPTS : leases
+    ATTEMPTS ||--o| OUTCOMES : wins
+    SUBMISSIONS ||--o| OUTCOMES : finalizes
+    SUBMISSIONS o|--o{ OUTBOX : dispatches
+    VALIDATIONS o|--o{ OUTBOX : dispatches
+    AI_DRAFTS o|--o{ OUTBOX : dispatches
+    ROOMS o|--o{ AI_DRAFTS : grounds
+    ASSESSMENTS o|--o{ AI_DRAFTS : scopes
+    AI_DRAFTS ||--o| AI_USAGE : meters
+    AI_DRAFTS ||--o{ DRAFT_ACTIONS : records
+    ROOMS ||--o{ REVIEWS : versions
+    REVIEWS ||--o{ REVIEW_EVIDENCE : cites
+    ROOM_EVENTS ||--o{ REVIEW_EVIDENCE : supports
+```
+
+One outbox entry refers to exactly one dispatch target. The AI scope is either an assessment or a room. Reviews are append-only versions. Use review_evidence as the relational projection of dimensions[].evidenceIds. Require equality with the JSON array on write. The terminal verdict lives in outcomes. Failed infrastructure and cancellation have no candidate verdict.
+
+## Write transactions
+
+1. **Publish.** Lock the assessment. Match edit_version, validation owner, version, image and passed state. Validate the rubric has exactly four unique dimensions and 2–12 ordered cases with both visibilities. Allocate the next publication number and insert version plus cases atomically. Bind the published version to validation_id and return that version on a repeated publication. Only the reviewed seed may omit the validation link. A later save increments edit_version. Reject obsolete validation work. The first rooms can use a bundled, pre-reviewed seed loaded by a migration. Interactive publication of custom code requires spec 15.
+2. **Invite.** Lock the lobby room. Revoke unused invites including expired ones before replacement. On redemption conditionally set redeemed_at only if valid, unused and unrevoked. Require exactly one row, insert a pseudonymous guest, participant and hashed session, then commit. A losing transaction rolls back entirely. Verify the owner participant matches rooms.owner_id and roles match users.role.
+3. **Write an event.** Lock the room, reject deletion or disallowed state, increment next_seq and use the previous value. Insert the event and the dependent revision, note or dispatch in that transaction. A start event stores an initial snapshot. Order by room sequence even when timestamps tie. System events use a null actor.
+4. **Dispatch.** Claim due outbox rows in short batches with FOR UPDATE SKIP LOCKED. Advance available_at to hold a temporary claim. Commit before contacting Redis. Mark delivery only after confirmation. Periodically recover expired claims. Repeated delivery is expected.
+5. **Finalize.** Lock room then submission then attempt. Require running, matching active_attempt_id and an unexpired lease according to database time. Insert outcome, close attempt, clear active_attempt_id, transition to finished and append one result event. Roll back all writes on a lost fence. The same lock order applies to recovery and cancellation.
+6. **Review.** Lock the room, compare the highest version with expectedVersion and reject any write after final. Insert the next version and evidence links together. Reject duplicate dimensions, cross-room events or a final review lacking an explanation of pending results.
+
+## Reads and permissions
+
+| Query | Index path and bounds |
+| --- | --- |
+| Interview list | rooms_owner with owner, deleted_at IS NULL and descending time, then ID. Use a matching descending cursor. |
+| Replay | room_events primary key for seq > cursor, at most 200 rows. Snapshot primary key scanned backward with seq <= target. |
+| Room history | submission_history with (created_at,id) below the last returned pair. Limit 100. |
+| Worker recovery | due_attempt and pending_age partial indexes. Check lease and state again under lock. |
+| Cleanup and expiry | rooms_purge, rooms_deadline, login_expiry and sessions_expiry. Batch deletes and log aggregate counts. |
+| Draft and costs | draft_owner plus usage_time. Serialize reservations under a daily budget lock. |
+
+For descending timestamp and ID cursors use descending ID consistently in migrations. Verify with EXPLAIN ANALYZE on fixtures sized to the workload. Do not index raw source, model text or event payloads by default.
+
+Use a migration role for DDL. Revoke blanket table access from application identities. Give the room process access to membership, event and checkpoint operations. Expose constrained procedures or views for protected writes and public reads. Allow only the trusted grader to read published hidden cases. The API authoring module may write owner-scoped drafts. Deny UPDATE and DELETE on published versions, cases, events, revisions, outcomes and review versions to runtime roles. A separately authenticated purge role handles expiry. Schema constraints cannot enforce all these grants, state transitions or object-level permissions.
+
+## Expiry and recovery
+
+On deletion set deleted_at and purge_at, revoke sessions, disconnect clients and reject pending writes. Cancel active attempts, clear active pointers and remove queued references. Delete dependent rows in reverse order, including outbox, actions, usage, reviews and links, drafts, notes, outcomes, attempts, submissions, snapshots, revisions and events. Remove guest sessions, invites and memberships before the room and unreferenced guest. Keep only aggregate cost counters without content. Clean assessment drafts independently from reusable published versions. Reapply deletion records before serving a restored backup.
+
+[PostgreSQL constraints](https://www.postgresql.org/docs/current/ddl-constraints.html) describe the underlying keys and checks.

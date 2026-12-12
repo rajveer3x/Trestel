@@ -1,0 +1,14 @@
+{
+  "name": "@trestel/api",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@trestel/contracts": "workspace:*",
+    "fastify": "5.12.8",
+    "ioredis": "5.11.1",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
+  }
+}

@@ -1,0 +1,64 @@
+# Trestel build order
+
+**Next up is [02 Migrations, data ownership and seed](feature-specs/02-database.spec.md).** Feature 01 is verified locally. The remaining 26 units are planned. See the [local setup and verification commands](../README.md). Deployment and interview workload measurements remain open.
+
+## How to run one feature
+
+> Implement context/feature-specs/02-database.spec.md. Read AGENTS.md and the six context files first. Run the acceptance checks, update the tracker and give me the four-part learning handoff.
+
+For subsequent features, replace the path with the next linked file. The previous spec is the entry condition, including its earlier dependencies. Check its actual behavior before starting. Work through the sequence one file per request. The guide at [docs/engineering](../docs/engineering/README.md) explains which source controls each decision.
+
+## Implementation queue
+
+| Feature | Milestone | Requirements | Status |
+| --- | --- | --- | --- |
+| [01 Workspace, API and local services](feature-specs/01-foundation.spec.md) | M0 | R7 | Verified |
+| [02 Migrations, data ownership and seed](feature-specs/02-database.spec.md) | M0 | R1, R2 | Planned |
+| [03 The shared interface and responsive shell](feature-specs/03-interface.spec.md) | M0 | R2, R3 | Planned |
+| [04 Sign-in, sessions and authorization](feature-specs/04-authentication.spec.md) | M1 | R2 | Planned |
+| [05 Assessment library and question editor](feature-specs/05-assessment-authoring.spec.md) | M1 | R1 | Planned |
+| [06 Interview dashboard and room creation](feature-specs/06-interview-workspace.spec.md) | M1 | R1, R2 | Planned |
+| [07 Private invitation and candidate lobby](feature-specs/07-invitations.spec.md) | M1 | R2 | Planned |
+| [08 Start, timing and end of interview](feature-specs/08-room-lifecycle.spec.md) | M2 | R2, R3 | Planned |
+| [09 Live Monaco editor and peer presence](feature-specs/09-collaborative-editor.spec.md) | M2 | R3 | Planned |
+| [10 Reconnection and immutable revisions](feature-specs/10-reconnect-checkpoints.spec.md) | M2 | R3, R4 | Planned |
+| [11 Durable submission requests and status](feature-specs/11-submissions.spec.md) | M3 | R4, R7 | Planned |
+| [12 Outbox delivery, worker leases and recovery](feature-specs/12-queue-recovery.spec.md) | M3 | R4, R7 | Planned |
+| [13 Linux sandbox and supervisor](feature-specs/13-isolated-runner.spec.md) | M4 | R4, R7 | Planned |
+| [14 Public and hidden grading](feature-specs/14-grading.spec.md) | M4 | R4, R7 | Planned |
+| [15 Validate and publish custom assessments](feature-specs/15-assessment-publication.spec.md) | M4 | R1, R4 | Planned |
+| [16 Run, submit and inspect results in the room](feature-specs/16-run-and-history.spec.md) | M4 | R3, R4 | Planned |
+| [17 Private notes, timeline and revision comparison](feature-specs/17-notes-and-replay.spec.md) | M5 | R5 | Planned |
+| [18 Structured rubric and final evaluation](feature-specs/18-manual-review.spec.md) | M5 | R5 | Planned |
+| [19 Free-tier AI integration and evidence validation](feature-specs/19-copilot-service.spec.md) | M6 | R6 | Planned |
+| [20 Job description to reviewed assessment](feature-specs/20-ai-assessment.spec.md) | M6 | R1, R6 | Planned |
+| [21 Adaptive follow-ups and code explanations](feature-specs/21-live-copilot.spec.md) | M6 | R6 | Planned |
+| [22 Evidence-linked draft notes and AI evaluation](feature-specs/22-ai-review.spec.md) | M6 | R5, R6 | Planned |
+| [23 Access audit, retention and deletion](feature-specs/23-privacy-and-security.spec.md) | M7 | R2, R5, R6, R7 | Planned |
+| [24 Live operations and tracing](feature-specs/24-observability.spec.md) | M7 | R7, R8 | Planned |
+| [25 Fair scheduling, scaling and failure drills](feature-specs/25-scheduling-benchmarks.spec.md) | M7 | R7, R8 | Planned |
+| [26 Reproducible deployment, backups and rollback](feature-specs/26-deployment.spec.md) | M8 | R2, R7, R8 | Planned |
+| [27 Complete interview and release acceptance](feature-specs/27-release-verification.spec.md) | M8 | R1, R2, R3, R4, R5, R6, R7, R8 | Planned |
+
+## How to update this tracker
+
+Use Planned, In progress, Blocked or Verified. For an external dependency, record what could be verified independently and the exact missing check. Update the next link above and the status row after each unit. Keep a dated evidence entry with requirement IDs, actual checks, manual reproduction, paths, trade-offs, open issues and links to larger reports. Use a fresh isolated test namespace for destructive checks.
+
+## Evidence log
+
+| Date | Scope | Evidence | Next action |
+| --- | --- | --- | --- |
+| 11 Dec 2026 | Planning | Six shared context files, numbered implementation specs and engineering references | Implement 01. |
+| 11 Dec 2026 | 01 Foundation · M0 · R7 | [Clean install, HTTP contracts and service failure drills](#01-foundation--11-dec-2026) passed locally. | Start [02](feature-specs/02-database.spec.md) on request with the migration ledger and role boundaries. |
+
+### 01 Foundation · 11 Dec 2026
+
+- **Environment.** macOS arm64, Node 26.5.0, pnpm 11.11.0, Docker 29.6.1 and Compose 5.2.0. [Compose](../compose.yaml) pins PostgreSQL 17.12 and Redis 7.4.12 by digest. All published ports were loopback-only. [Bootstrap SQL](../docker/health.sql) creates the restricted probe login and disables password login for the administrator. Verified its role flags and the Redis process user.
+- **Clean run.** The supplied folder had no Git metadata. Copied source to an empty directory without `node_modules`, `dist` or `.env`. Ran `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (5 passed), `pnpm build`, `pnpm audit --prod` (no known vulnerabilities reported) and `pnpm verify:health` (1 passed). The [tests](../apps/api/test/health.test.ts) compare [shared schemas](../packages/contracts/src/index.ts) with OpenAPI, reject invalid configuration, check safe errors and exercise 20 overlapping requests against two stalled sockets. All returned 503 within one second, liveness stayed available and the sockets closed.
+- **Real services.** The [verifier](../scripts/verify-health.ts) recorded live/ready 200/200 initially. With Redis stopped it recorded 200/503 (readiness 5 ms), then 200 on readiness after restart. With PostgreSQL stopped it recorded 200/503 (readiness 3 ms), then 200 on restoration. One API process served the entire drill and exited 0 on SIGTERM. No test credentials appeared in HTTP responses or API logs. Temporary volumes were removed. These are individual local observations. Scale targets remain unmeasured.
+- **Manual reproduction.** Ran `docker compose up -d postgres redis` and `pnpm dev`. In a second terminal ran `curl -i http://localhost:3000/health/live` and `curl -i http://localhost:3000/health/ready`. Repeated the [stop/start loop](../README.md#try-an-outage) for each dependency. The same PID recovered both times. Ctrl+C logged `API stopped` and exited 0. The compiled API also returned 200 with generated local passwords and safe 503s with each deliberately incorrect password. Removed only the disposable stack with `docker compose down --volumes`.
+- **Trade-off and limits.** [Readiness](../apps/api/src/readiness.ts) opens fresh connections per overlapping group, adding connection overhead while bounding work and avoiding stale retries. A 900 ms probe budget leaves room for the HTTP response. The [CI workflow](../.github/workflows/foundation.yml) was added and its checks ran locally. Hosted GitHub Actions was not run from this unversioned workspace. No deployment, interview features or load tests were attempted.
+
+## Release criteria
+
+The first full workflow includes a real reference validation, publication, private invitation, two-browser live edit, isolated submission, recovery, replay, human rubric and consented AI draft. Verify the opt-out path as well. Report measured scale separately from functional acceptance. Use the [final checklist](feature-specs/27-release-verification.spec.md) for a clean installation.

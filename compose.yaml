@@ -1,0 +1,35 @@
+services:
+  postgres:
+    image: postgres:17.12-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    environment:
+      POSTGRES_DB: trestel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD-trestel-local-postgres}
+    ports:
+      - "127.0.0.1:${TRESTEL_PG_PORT-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/health.sql:/docker-entrypoint-initdb.d/health.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "trestel"]
+      interval: 2s
+      timeout: 1s
+      retries: 15
+
+  redis:
+    image: redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD-trestel-local-redis}
+    command: ["sh", "-ec", 'exec docker-entrypoint.sh redis-server --appendonly yes --requirepass "$${REDIS_PASSWORD:?}"']
+    ports:
+      - "127.0.0.1:${TRESTEL_REDIS_PORT-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG']
+      interval: 2s
+      timeout: 1s
+      retries: 15
+
+volumes:
+  postgres-data:
+  redis-data:
