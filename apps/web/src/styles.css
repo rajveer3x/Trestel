@@ -280,6 +280,7 @@ dialog::backdrop {
   background: var(--dialog-backdrop);
 }
 .dialog-actions {
+  gap: var(--space-2);
   display: flex;
   justify-content: end;
 }
@@ -450,6 +451,30 @@ dialog::backdrop {
 }
 .session-state {
   flex-wrap: wrap;
+}
+.room-publication {
+  font: var(--text-label);
+}
+.room-countdown {
+  font: var(--text-code);
+  font-variant-numeric: tabular-nums;
+  min-width: 5ch;
+}
+.room-feedback {
+  width: 100%;
+}
+.room-lobby-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.room-prompt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.room-source {
+  margin: 0;
+  padding-inline: var(--space-4);
 }
 .session-icon {
   display: grid;

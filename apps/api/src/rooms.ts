@@ -1,6 +1,7 @@
 import {
   newRoomSchema,
   roomPageSchema,
+  roomProblemSchema,
   roomSchema,
   roomStateSchema,
   type RoomState,
@@ -30,6 +31,7 @@ const params = {
   required: ["roomId"],
   additionalProperties: false,
 };
+const detail = `${base}/:roomId`;
 type RoomQuery = PageQuery & { state?: RoomState; creationKey?: string };
 
 export function registerRoomRoutes(
@@ -42,6 +44,13 @@ export function registerRoomRoutes(
   async function principal(request: FastifyRequest) {
     requireOrigin(request, origin);
     return requirePrincipal(sessions, request);
+  }
+  async function roomViewer(request: FastifyRequest, roomId: string) {
+    const session = await principal(request);
+    if (session.role === "operator") throw new AuthError("forbidden");
+    if (session.role === "candidate" && session.roomId !== roomId)
+      throw new AuthError("not_found");
+    return { userId: session.userId, role: session.role } as const;
   }
 
   app.get<{ Querystring: RoomQuery }>(
@@ -93,19 +102,48 @@ export function registerRoomRoutes(
   );
 
   app.get<{ Params: { roomId: string } }>(
-    `${base}/:roomId`,
+    detail,
     {
       schema: { params, querystring: noQuery, response: { 200: roomSchema } },
     },
-    async (request) => {
-      const session = await principal(request);
+    async (request, reply) => {
       const roomId = request.params.roomId.toLowerCase();
-      if (session.role === "operator") throw new AuthError("forbidden");
-      if (session.role === "candidate" && session.roomId !== roomId)
-        throw new AuthError("not_found");
-      const room = await rooms.get({ userId: session.userId, role: session.role }, roomId);
+      const room = await rooms.get(await roomViewer(request, roomId), roomId);
       if (!room) throw new AuthError("not_found");
-      return room;
+      return reply.header("Date", new Date().toUTCString()).send(room);
     },
   );
+
+  app.get<{ Params: { roomId: string } }>(
+    `${detail}/problem`,
+    { schema: { params, querystring: noQuery, response: { 200: roomProblemSchema } } },
+    async (request) => {
+      const roomId = request.params.roomId.toLowerCase();
+      const viewer = await roomViewer(request, roomId);
+      const problem = await rooms.problem(viewer.userId, roomId);
+      if (!problem) throw new AuthError("not_found");
+      return problem;
+    },
+  );
+
+  for (const action of ["start", "end"] as const) {
+    app.post<{ Params: { roomId: string } }>(
+      `${detail}/${action}`,
+      { schema: { params, querystring: noQuery, response: { 200: roomSchema } } },
+      async (request, reply) => {
+        const owner = requireOwner(await principal(request));
+        requireCsrf(owner, request);
+        if (request.body !== undefined) throw new AuthError("invalid_request");
+        const transition = await rooms.transition(owner.userId, request.params.roomId.toLowerCase(), action);
+        if (transition.status === "missing") throw new AuthError("not_found");
+        if (transition.status === "waiting")
+          throw new AuthError("state_conflict", "Wait for the candidate to join before starting.");
+        if (transition.status === "conflict")
+          throw new AuthError("state_conflict", action === "start"
+            ? "This interview has ended."
+            : "Start the interview before ending it.");
+        return reply.header("Date", new Date().toUTCString()).send(transition.room);
+      },
+    );
+  }
 }

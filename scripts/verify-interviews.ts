@@ -285,7 +285,7 @@ test("Feature 06 acceptance on disposable PostgreSQL", async (t) => {
       assert.equal((await app.inject({ url: `${base}/${another.id}`, headers })).statusCode, 404);
       assert.equal((await app.inject({ url: base, headers })).statusCode, 403);
       await assert.rejects(pool.query("SELECT dimensions FROM trestel.reviews"), { code: "42501" });
-      await assert.rejects(pool.query("UPDATE trestel.rooms SET state = 'live'"), {
+      await assert.rejects(pool.query("UPDATE trestel.rooms SET version_id = version_id"), {
         code: "42501",
       });
     },

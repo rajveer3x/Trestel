@@ -68,7 +68,7 @@ sequenceDiagram
  G-->>I: Missing changes and authorized events
 ```
 
-The initial snapshot is at Start. Capture every 100 accepted edits and at End. If a missing update breaks reconstruction, stop playback at the last valid digest and label the gap. Do not fabricate a continuous history. Bound outbound buffers to 1 MiB per peer, drop presence first and force slow clients to resynchronize if still over capacity.
+The initial snapshot is at Start. The single Yjs text root is named `code`. Capture every 100 accepted edits and at End. Snapshot digests cover the UTF-8 text with LF line endings. End uses the latest snapshot and later accepted edits under the same room lock used for edits. If a missing update breaks reconstruction, stop playback at the last valid digest and label the gap. Do not fabricate a continuous history. Bound outbound buffers to 1 MiB per peer, drop presence first and force slow clients to resynchronize if still over capacity.
 
 ## Submission and worker loss
 

@@ -1,6 +1,7 @@
 import type { Room, RoomState } from "@trestel/contracts";
 import type { Pool, PoolClient } from "pg";
-import { inTransaction, type Position } from "./index.ts";
+import { inTransaction, readRoomProblem, type Position } from "./index.ts";
+import { appendRoomEvent, databaseRoomTime, writeFinalSnapshot, writeInitialSnapshot, type RoomClock } from "./room-events.ts";
 
 type RoomRow = {
   id: string;
@@ -80,10 +81,85 @@ async function readRoom(db: Pool | PoolClient, viewer: Viewer, id: string) {
   return row && project(row);
 }
 
-export function createRoomStore(pool: Pool) {
+async function finishRoom(client: PoolClient, id: string, endedAt: Date, actorId: string | null) {
+  await writeFinalSnapshot(client, id, actorId);
+  await client.query(
+    "UPDATE trestel.rooms SET state = 'ended', ended_at = $2 WHERE id = $1",
+    [id, endedAt],
+  );
+}
+
+export function createRoomStore(pool: Pool, clock: RoomClock = databaseRoomTime) {
   return {
     get(viewer: Viewer, id: string) {
       return readRoom(pool, viewer, id);
+    },
+
+    problem(userId: string, id: string) {
+      return readRoomProblem(pool, id, userId);
+    },
+
+    transition(ownerId: string, id: string, action: "start" | "end") {
+      return inTransaction(pool, async (client) => {
+        const { rows: [locked] } = await client.query<{ state: RoomState; ends_at: Date | null }>(
+          `SELECT state, ends_at FROM trestel.rooms
+           WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL FOR UPDATE`,
+          [id, ownerId],
+        );
+        if (!locked) return { status: "missing" } as const;
+        const viewer = { userId: ownerId, role: "owner" } as const;
+        const room = await readRoom(client, viewer, id);
+        if (!room) return { status: "missing" } as const;
+
+        if (action === "start") {
+          if (locked.state === "ended") return { status: "conflict" } as const;
+          const now = await clock(client);
+          if (locked.state === "live") {
+            if (locked.ends_at && locked.ends_at <= now) {
+              await finishRoom(client, id, locked.ends_at, null);
+              return { status: "conflict" } as const;
+            }
+            return { status: "ok", room } as const;
+          }
+          if (!room.guestJoined) return { status: "waiting" } as const;
+          const { rows: [problem] } = await client.query<{ starter: string }>(
+            "SELECT starter FROM trestel.published_problems WHERE version_id = $1",
+            [room.versionId],
+          );
+          if (!problem) throw new Error("Published starter is missing.");
+          const endsAt = new Date(now.getTime() + room.durationMin * 60_000);
+          const seq = await appendRoomEvent(client, id, { kind: "start", actorId: ownerId });
+          await writeInitialSnapshot(client, id, seq, problem.starter);
+          await client.query(
+            "UPDATE trestel.rooms SET state = 'live', started_at = $2, ends_at = $3 WHERE id = $1",
+            [id, now, endsAt],
+          );
+        } else {
+          if (locked.state === "ended") return { status: "ok", room } as const;
+          if (locked.state !== "live") return { status: "conflict" } as const;
+          const now = await clock(client);
+          const deadline = locked.ends_at && locked.ends_at <= now ? locked.ends_at : null;
+          await finishRoom(client, id, deadline ?? now, deadline ? null : ownerId);
+        }
+        const updated = await readRoom(client, viewer, id);
+        if (!updated) throw new Error("Updated room is unavailable.");
+        return { status: "ok", room: updated } as const;
+      });
+    },
+
+    expireNext() {
+      return inTransaction(pool, async (client) => {
+        const now = await clock(client);
+        const { rows: [due] } = await client.query<{ id: string; ends_at: Date }>(
+          `SELECT id, ends_at FROM trestel.rooms
+           WHERE state = 'live' AND deleted_at IS NULL AND ends_at <= $1
+           ORDER BY ends_at, id LIMIT 1 FOR UPDATE SKIP LOCKED`,
+          [now],
+        );
+        if (!due) return false;
+        await finishRoom(client, due.id, due.ends_at, null);
+        return true;
+      });
     },
 
     async list(ownerId: string, filter: RoomFilter, limit: number, after?: Position) {

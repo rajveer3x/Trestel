@@ -178,6 +178,7 @@ export function RoomShell({
   history,
   notes,
   commands,
+  initialPane = "code",
 }: {
   session: ReactNode;
   problem: ReactNode;
@@ -186,6 +187,7 @@ export function RoomShell({
   history: ReactNode;
   notes?: ReactNode;
   commands?: ReactNode;
+  initialPane?: "problem" | "code";
 }) {
   const mode = useSyncExternalStore(subscribeToWidth, layout, () => "wide");
   const wide = mode === "wide";
@@ -199,8 +201,8 @@ export function RoomShell({
       // Keep the current layout if browser storage is unavailable.
     }
   }
-  const [support, setSupport] = useState<Support>("results");
-  const [codeSelected, setCodeSelected] = useState(true);
+  const [support, setSupport] = useState<Support>(initialPane === "problem" ? "problem" : "results");
+  const [codeSelected, setCodeSelected] = useState(initialPane === "code");
   const items = [
     ...(!wide ? [{ id: "problem", label: "Problem" } as const] : []),
     { id: "results", label: "Results" },

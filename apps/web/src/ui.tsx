@@ -156,11 +156,15 @@ export function Dialog({
   open,
   onDismiss,
   children,
+  dismissLabel = "Close dialog",
+  action,
 }: {
   title: string;
   open: boolean;
   onDismiss: () => void;
   children: ReactNode;
+  dismissLabel?: string;
+  action?: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -189,8 +193,9 @@ export function Dialog({
       {children}
       <div className="dialog-actions">
         <button ref={cancel} className="button button--secondary" type="button" onClick={onDismiss}>
-          Close dialog
+          {dismissLabel}
         </button>
+        {action}
       </div>
     </dialog>
   );

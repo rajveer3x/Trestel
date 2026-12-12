@@ -3393,6 +3393,11 @@
           "constraints": {
             "type": "string",
             "maxLength": 4000
+          },
+          "finalSource": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 65536
           }
         },
         "required": [

@@ -138,9 +138,17 @@ Run `pnpm test:interviews` with Chromium installed to repeat the HTTP and browse
 
 Run `pnpm db:migrate` and restart `pnpm dev`, then open an owned lobby from [Interviews](https://localhost:5173/interviews). Choose **Copy invitation** to issue a link that expires in 15 minutes. Use **Replace invitation** to copy a fresh link and revoke the previous one, or **Revoke invitation** to cancel it. The lobby shows that a link is active after refresh. Use **Replace invitation** if you need another copy.
 
-Open the replacement link in a separate browser profile or private window. The page at [https://localhost:5173/join](https://localhost:5173/join) removes the fragment as it loads. Enter a display name, read the code-history notice, leave **Allow AI assistance** off, and choose **Join lobby**. Opening the same invitation in a third profile should ask for a fresh link. The candidate can turn AI assistance on or off in the lobby. The owner sees the confirmed setting through the lobby refresh. The task becomes available through the Start workflow in Feature 08.
+Open the replacement link in a separate browser profile or private window. The page at [https://localhost:5173/join](https://localhost:5173/join) removes the fragment as it loads. Enter a display name, read the code-history notice, leave **Allow AI assistance** off, and choose **Join lobby**. Opening the same invitation in a third profile should ask for a fresh link. The candidate can turn AI assistance on or off in the lobby. The owner sees the confirmed setting through the lobby refresh.
 
 Run `pnpm test:invitations` with Chromium installed to repeat the HTTPS browser race, privacy and consent checks on a disposable stack. The verifier removes its database and volume.
+
+## Start and end an interview
+
+Run `pnpm db:migrate` and restart `pnpm dev`. Create an interview from [Interviews](https://localhost:5173/interviews) and admit a candidate in a separate profile. In the lobby at `https://localhost:5173/rooms/<id>`, the candidate sees a waiting message. **Start interview** appears for the owner after the candidate joins. Use **Refresh status** if you want to check membership immediately.
+
+Choose **Start interview**, then reload the candidate tab. Both participants see the same published problem, public examples, execution limits and remaining time. Use the **Problem** and **Code** tabs on a phone. The owner can open **End interview** and choose **Cancel** to keep the interview running. Open the confirmation again and choose **End interview**. Both profiles show **Ended · Read-only** and the final code, including after a reload. If a request fails, check the room status and retry the action if it is still available.
+
+Run `pnpm test:lifecycle` with Chromium installed to repeat the two-profile check, the edit and End race, and deadline recovery with a controlled clock. The verifier removes its disposable database and volume.
 
 ## Database
 
@@ -155,7 +163,7 @@ pnpm db:seed
 pnpm db:status
 ```
 
-Expect `0 pending migrations, 6 applied` and `1 published seed, seed version 1` before installing any per-owner copies.
+Expect `0 pending migrations, 7 applied` and `1 published seed, seed version 1` before installing any per-owner copies.
 The first run loads the baseline, separate service grants and the reviewed
 30-minute First occurrence assessment. Repeating either command preserves
 existing data and the seed's IDs. The seed carries no sign-in credentials.

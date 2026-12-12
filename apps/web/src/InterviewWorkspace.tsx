@@ -1,11 +1,12 @@
 import { roomStates, type Room, type RoomPage, type RoomState } from "@trestel/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
+import { ActiveInterview } from "./ActiveInterview.tsx";
 import { CandidateConsent, InviteControls } from "./LobbyAccess.tsx";
-import { interviewApi, InterviewRequestError } from "./interview-api.ts";
+import { interviewApi, InterviewRequestError, type RoomObservation } from "./interview-api.ts";
 import { useSession } from "./Session.tsx";
 import { AppShell } from "./shells.tsx";
-import { Button, Field, StatusText } from "./ui.tsx";
+import { Button, Dialog, Field, StatusText } from "./ui.tsx";
 
 const labels: Record<RoomState, string> = { lobby: "Lobby", live: "Live", ended: "Ended" };
 
@@ -155,9 +156,15 @@ export function InterviewWorkspace() {
 }
 
 function RoomDetails({ roomId, owner, csrf }: { roomId: string; owner: boolean; csrf: string }) {
-  const [room, setRoom] = useState<Room>();
+  const [observation, setObservation] = useState<RoomObservation>();
+  const room = observation?.room;
   const [state, setState] = useState<"loading" | "ready" | "unavailable" | "hidden">("loading");
+  const [transitioning, setTransitioning] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [focusState, setFocusState] = useState<RoomState>();
   const pending = useRef<AbortController | null>(null);
+  const actionRequest = useRef<AbortController | null>(null);
 
   const reload = useCallback(
     async (showLoading = true) => {
@@ -168,14 +175,15 @@ function RoomDetails({ roomId, owner, csrf }: { roomId: string; owner: boolean; 
       try {
         const response = await interviewApi.get(roomId, controller.signal);
         if (!controller.signal.aborted) {
-          setRoom(response);
+          setObservation(response);
           setState("ready");
+          return response.room;
         }
       } catch (error) {
         if (controller.signal.aborted) return;
         const inaccessible =
           error instanceof InterviewRequestError && [400, 401, 403, 404].includes(error.status);
-        if (inaccessible) setRoom(undefined);
+        if (inaccessible) setObservation(undefined);
         setState(inaccessible ? "hidden" : "unavailable");
       } finally {
         if (pending.current === controller) pending.current = null;
@@ -186,119 +194,221 @@ function RoomDetails({ roomId, owner, csrf }: { roomId: string; owner: boolean; 
 
   useEffect(() => {
     void reload();
-    return () => pending.current?.abort();
+    return () => {
+      pending.current?.abort();
+      actionRequest.current?.abort();
+    };
   }, [reload]);
 
-  const inLobby = room?.state === "lobby";
+  const watching = room?.state === "lobby" || room?.state === "live";
   useEffect(() => {
-    if (!inLobby) return;
     function refreshVisible() {
-      if (document.visibilityState === "visible" && !pending.current) void reload(false);
+      if (document.visibilityState === "visible" && !pending.current && !actionRequest.current) {
+        void reload(false);
+      }
     }
-    const interval = window.setInterval(refreshVisible, 3000);
+    const interval = watching ? window.setInterval(refreshVisible, 3000) : undefined;
     document.addEventListener("visibilitychange", refreshVisible);
+    window.addEventListener("pageshow", refreshVisible);
+    window.addEventListener("focus", refreshVisible);
     return () => {
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", refreshVisible);
+      window.removeEventListener("pageshow", refreshVisible);
+      window.removeEventListener("focus", refreshVisible);
     };
-  }, [inLobby, reload]);
+  }, [watching, reload]);
 
-  if (!room)
+  async function transition(action: "start" | "end") {
+    if (actionRequest.current) return;
+    pending.current?.abort();
+    const controller = new AbortController();
+    actionRequest.current = controller;
+    setTransitioning(true);
+    setConfirmEnd(false);
+    setActionError("");
+    const target = action === "start" ? "live" : "ended";
+    try {
+      const response = await interviewApi.transition(roomId, action, csrf, controller.signal);
+      if (controller.signal.aborted) return;
+      setFocusState(target);
+      setObservation(response);
+      setState("ready");
+    } catch {
+      if (controller.signal.aborted) return;
+      const recovered = await reload(false);
+      if (controller.signal.aborted) return;
+      if (recovered?.state === target) setFocusState(target);
+      else setActionError(`Couldn’t ${action} the interview. Check the room status and try again.`);
+    } finally {
+      if (actionRequest.current === controller) actionRequest.current = null;
+      if (!controller.signal.aborted) setTransitioning(false);
+    }
+  }
+
+  const navigation = owner && (
+    <nav aria-label="Workspace">
+      <Link to="/interviews">Interviews</Link>
+    </nav>
+  );
+
+  if (!room || !observation)
     return (
-      <div className="interview-workspace">
-        <h1>Interview room</h1>
-        {state === "loading" ? (
-          <StatusText live>Loading room…</StatusText>
-        ) : (
-          <>
-            <p className="field-error" role="alert">
-              {state === "hidden"
-                ? "This interview room is unavailable."
-                : "Couldn’t load the interview room."}
-            </p>
-            {state === "unavailable" && <Button onClick={() => void reload()}>Retry</Button>}
-          </>
-        )}
-      </div>
+      <AppShell navigation={navigation}>
+        <div className="interview-workspace">
+          <h1>Interview room</h1>
+          {state === "loading" ? (
+            <StatusText live>Loading room…</StatusText>
+          ) : (
+            <>
+              <p className="field-error" role="alert">
+                {state === "hidden"
+                  ? "This interview room is unavailable."
+                  : "Couldn’t load the interview room."}
+              </p>
+              {state === "unavailable" && <Button onClick={() => void reload()}>Retry</Button>}
+            </>
+          )}
+        </div>
+      </AppShell>
     );
 
+  const feedback =
+    actionError || state === "unavailable" ? (
+      <p className="field-error room-feedback" role="alert">
+        {actionError || "Couldn’t refresh the room status."}
+      </p>
+    ) : null;
+  const consent = !owner && (
+    <CandidateConsent
+      room={room}
+      csrf={csrf}
+      apply={(allowed) => {
+        setObservation(
+          (current) => current && { ...current, room: { ...current.room, aiAllowed: allowed } },
+        );
+        void reload(false);
+      }}
+    />
+  );
+
+  if (room.state !== "lobby") {
+    return (
+      <AppShell navigation={navigation} room>
+        <ActiveInterview
+          room={room}
+          clock={observation.clock}
+          focusState={focusState}
+          consent={consent}
+          feedback={feedback}
+          actions={
+            owner &&
+            room.state === "live" && (
+              <Button
+                aria-disabled={transitioning}
+                onClick={() => {
+                  if (!transitioning) setConfirmEnd(true);
+                }}
+              >
+                {transitioning ? "Ending…" : "End interview"}
+              </Button>
+            )
+          }
+        />
+        <Dialog
+          title="End the interview?"
+          open={confirmEnd && room.state === "live"}
+          onDismiss={() => setConfirmEnd(false)}
+          dismissLabel="Cancel"
+          action={
+            <Button variant="primary" onClick={() => void transition("end")}>
+              End interview
+            </Button>
+          }
+        >
+          <p>Both participants will switch to a read-only view.</p>
+        </Dialog>
+      </AppShell>
+    );
+  }
+
   return (
-    <div className="interview-workspace">
-      <div className="interview-room-heading">
-        <RoomStatus room={room} />
-        <h1>{room.title}</h1>
-      </div>
-      <dl className="interview-metadata">
-        <div>
-          <dt>Publication</dt>
-          <dd>Version {room.versionNumber}</dd>
+    <AppShell navigation={navigation}>
+      <div className="interview-workspace">
+        <div className="interview-room-heading">
+          <RoomStatus room={room} />
+          <h1>{room.title}</h1>
         </div>
-        <div>
-          <dt>Duration</dt>
-          <dd>{room.durationMin} minutes</dd>
-        </div>
-        <div>
-          <dt>Language</dt>
-          <dd>{room.language === "javascript" ? "JavaScript" : "—"}</dd>
-        </div>
-      </dl>
-      {state === "unavailable" && (
-        <p className="field-error" role="alert">
-          Couldn’t refresh the room status.
-        </p>
-      )}
-      <section className="interview-participants" aria-labelledby="participant-slots">
-        <div>
-          <h2 id="participant-slots">Participants</h2>
-          <p role="status">
-            {room.state === "lobby"
-              ? owner
+        <dl className="interview-metadata">
+          <div>
+            <dt>Publication</dt>
+            <dd>Version {room.versionNumber}</dd>
+          </div>
+          <div>
+            <dt>Duration</dt>
+            <dd>{room.durationMin} minutes</dd>
+          </div>
+          <div>
+            <dt>Language</dt>
+            <dd>{room.language === "javascript" ? "JavaScript" : "—"}</dd>
+          </div>
+        </dl>
+        {feedback}
+        <section className="interview-participants" aria-labelledby="participant-slots">
+          <div>
+            <h2 id="participant-slots">Participants</h2>
+            <p role="status">
+              {owner
                 ? room.guestJoined
                   ? "Candidate has joined the lobby."
                   : "Waiting for a candidate to join."
-                : "Waiting for the interviewer to start."
-              : room.state === "live"
-                ? "The interview is live."
-                : "The interview has ended."}
-          </p>
-        </div>
-        <dl>
-          <div>
-            <dt>Interviewer</dt>
-            <dd>
-              {room.ownerAlias ?? "Interviewer"}
-              {owner && " (you)"}
-            </dd>
+                : "Waiting for the interviewer to start."}
+            </p>
           </div>
-          <div>
-            <dt>Candidate</dt>
-            <dd>
-              {room.guestAlias ?? (room.guestJoined ? "Joined" : "Waiting to join")}
-              {!owner && " (you)"}
-            </dd>
+          <dl>
+            <div>
+              <dt>Interviewer</dt>
+              <dd>
+                {room.ownerAlias ?? "Interviewer"}
+                {owner && " (you)"}
+              </dd>
+            </div>
+            <div>
+              <dt>Candidate</dt>
+              <dd>
+                {room.guestAlias ?? (room.guestJoined ? "Joined" : "Waiting to join")}
+                {!owner && " (you)"}
+              </dd>
+            </div>
+          </dl>
+          {owner && room.guestJoined && <p>AI assistance {room.aiAllowed ? "allowed" : "off"}</p>}
+          <div className="room-lobby-actions">
+            {owner && room.guestJoined && (
+              <Button
+                variant="primary"
+                aria-disabled={transitioning}
+                onClick={() => void transition("start")}
+              >
+                {transitioning ? "Starting…" : "Start interview"}
+              </Button>
+            )}
+            <Button disabled={state === "loading" || transitioning} onClick={() => void reload()}>
+              {state === "loading" ? "Refreshing…" : "Refresh status"}
+            </Button>
           </div>
-        </dl>
-        {owner && room.guestJoined && <p>AI assistance {room.aiAllowed ? "allowed" : "off"}</p>}
-        {room.state === "lobby" && (
-          <Button disabled={state === "loading"} onClick={() => void reload()}>
-            {state === "loading" ? "Refreshing…" : "Refresh status"}
-          </Button>
+        </section>
+        {owner && !room.guestJoined && (
+          <InviteControls
+            room={room}
+            csrf={csrf}
+            refresh={async () => {
+              await reload(false);
+            }}
+          />
         )}
-      </section>
-      {owner && room.state === "lobby" && !room.guestJoined && (
-        <InviteControls room={room} csrf={csrf} refresh={() => reload(false)} />
-      )}
-      {!owner && (
-        <CandidateConsent
-          room={room}
-          csrf={csrf}
-          apply={(allowed) => {
-            setRoom((current) => current && { ...current, aiAllowed: allowed });
-            void reload(false);
-          }}
-        />
-      )}
-    </div>
+        {consent}
+      </div>
+    </AppShell>
   );
 }
 
@@ -310,21 +420,11 @@ export function InterviewRoom() {
   const owner = session.identity.role === "owner";
 
   return (
-    <AppShell
-      navigation={
-        owner && (
-          <nav aria-label="Workspace">
-            <Link to="/interviews">Interviews</Link>
-          </nav>
-        )
-      }
-    >
-      <RoomDetails
-        key={`${session.identity.userId}:${roomId}`}
-        roomId={roomId}
-        owner={owner}
-        csrf={session.identity.csrfToken}
-      />
-    </AppShell>
+    <RoomDetails
+      key={`${session.identity.userId}:${roomId}`}
+      roomId={roomId}
+      owner={owner}
+      csrf={session.identity.csrfToken}
+    />
   );
 }

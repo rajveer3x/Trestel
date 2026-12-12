@@ -9,6 +9,6 @@
     "types": ["node", "vite/client"],
     "noEmit": true
   },
-  "include": ["src", "test", "auth-test", "assessment-test", "interview-test", "invitation-test", "*.ts"],
+  "include": ["src", "test", "auth-test", "assessment-test", "interview-test", "invitation-test", "lifecycle-test", "*.ts"],
   "exclude": ["dist", "node_modules"]
 }

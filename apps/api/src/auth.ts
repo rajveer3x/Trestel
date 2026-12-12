@@ -29,16 +29,16 @@ const errors = {
 } as const;
 
 export class AuthError extends Error {
-  constructor(code: keyof typeof errors) {
-    super(errors[code][1]);
+  constructor(code: keyof typeof errors, message: string = errors[code][1]) {
+    super(message);
     this.code = code;
   }
   readonly code: keyof typeof errors;
 }
 
 export function sendAuthError(error: AuthError, request: FastifyRequest, reply: FastifyReply) {
-  const [status, message] = errors[error.code];
-  return reply.code(status).send({ code: error.code, message, traceId: request.id });
+  const [status] = errors[error.code];
+  return reply.code(status).send({ code: error.code, message: error.message, traceId: request.id });
 }
 
 export function hashSecret(secret: string) {

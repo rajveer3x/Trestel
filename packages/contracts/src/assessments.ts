@@ -33,6 +33,7 @@ export type PublicProblem = {
   language: "javascript";
   limits: { cpuCores: number; memoryMiB: number; wallMs: number; outputBytes: number };
 };
+export type RoomProblem = PublicProblem & { versionId: string; finalSource?: string };
 
 export const defaultLimits: PublicProblem["limits"] = {
   cpuCores: 0.5,
@@ -76,6 +77,29 @@ const object = <T extends Record<string, object>>(
 ) => ({ type: "object", properties, required, additionalProperties: false });
 
 const uuid = { type: "string", format: "uuid" };
+const limitsInteger = integer(0, 2_147_483_647);
+export const roomProblemSchema = object(
+  {
+    versionId: uuid,
+    prompt: string(1, 8000),
+    starter: string(0, sourceBytes),
+    language: { type: "string", enum: ["javascript"] },
+    examples: {
+      type: "array",
+      items: object({ input: string(1, 2_000_000), expected: string(1, sourceBytes) }, ["input", "expected"]),
+      minItems: 1,
+      maxItems: 12,
+    },
+    hiddenCount: integer(0, 11),
+    limits: object(
+      { cpuCores: { type: "number" }, memoryMiB: limitsInteger, wallMs: limitsInteger, outputBytes: limitsInteger },
+      ["cpuCores", "memoryMiB", "wallMs", "outputBytes"],
+    ),
+    constraints: { type: "string", maxLength: 4000 },
+    finalSource: string(0, sourceBytes),
+  },
+  ["versionId", "prompt", "starter", "language", "examples", "hiddenCount", "limits"],
+);
 const editVersion = integer(1, Number.MAX_SAFE_INTEGER);
 const fixture = object(
   {

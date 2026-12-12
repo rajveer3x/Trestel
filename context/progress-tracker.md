@@ -1,10 +1,10 @@
 # Trestel build order
 
-**Next up is [08 Start, timing and end of interview](feature-specs/08-room-lifecycle.spec.md).** Features 01–07 are verified locally. The remaining 20 units are planned. See the [local setup and verification commands](../README.md). Deployment and interview workload measurements remain open.
+**Next up is [09 Live Monaco editor and peer presence](feature-specs/09-collaborative-editor.spec.md).** Features 01–08 are verified locally. The remaining 19 units are planned. See the [local setup and verification commands](../README.md). Deployment and interview workload measurements remain open.
 
 ## How to run one feature
 
-> Implement context/feature-specs/08-room-lifecycle.spec.md. Read AGENTS.md and the six context files first. Run the acceptance checks, update the tracker and give me the four-part learning handoff.
+> Implement context/feature-specs/09-collaborative-editor.spec.md. Read AGENTS.md and the six context files first. Run the acceptance checks, update the tracker and give me the four-part learning handoff.
 
 For subsequent features, replace the path with the next linked file. The previous spec is the entry condition, including its earlier dependencies. Check its actual behavior before starting. Work through the sequence one file per request. The guide at [docs/engineering](../docs/engineering/README.md) explains which source controls each decision.
 
@@ -19,7 +19,7 @@ For subsequent features, replace the path with the next linked file. The previou
 | [05 Assessment library and question editor](feature-specs/05-assessment-authoring.spec.md) | M1 | R1 | Verified |
 | [06 Interview dashboard and room creation](feature-specs/06-interview-workspace.spec.md) | M1 | R1, R2 | Verified |
 | [07 Private invitation and candidate lobby](feature-specs/07-invitations.spec.md) | M1 | R2 | Verified |
-| [08 Start, timing and end of interview](feature-specs/08-room-lifecycle.spec.md) | M2 | R2, R3 | Planned |
+| [08 Start, timing and end of interview](feature-specs/08-room-lifecycle.spec.md) | M2 | R2, R3 | Verified |
 | [09 Live Monaco editor and peer presence](feature-specs/09-collaborative-editor.spec.md) | M2 | R3 | Planned |
 | [10 Reconnection and immutable revisions](feature-specs/10-reconnect-checkpoints.spec.md) | M2 | R3, R4 | Planned |
 | [11 Durable submission requests and status](feature-specs/11-submissions.spec.md) | M3 | R4, R7 | Planned |
@@ -56,6 +56,7 @@ Use Planned, In progress, Blocked or Verified. For an external dependency, recor
 | 12 Dec 2026 | 05 Assessment authoring · M1 · R1 | [Draft editing, role boundaries, pagination and browser checks](#05-assessment-authoring--12-dec-2026) passed on disposable PostgreSQL and Chromium. | Start [06](feature-specs/06-interview-workspace.spec.md) on request with the owner-scoped published version listing. |
 | 12 Dec 2026 | 06 Interview workspace · M1 · R1, R2 | [Room persistence, ownership, retry recovery and browser checks](#06-interview-workspace--12-dec-2026) passed on disposable PostgreSQL and Chromium. | Start [07](feature-specs/07-invitations.spec.md) on request using the room and participant records. |
 | 12 Dec 2026 | 07 Private invitations · M1 · R2 | [Redemption races, consent, token handling and browser checks](#07-private-invitations--12-dec-2026) passed on disposable PostgreSQL and Chromium. | Start [08](feature-specs/08-room-lifecycle.spec.md) on request with admitted participants and the existing room event sequence. |
+| 12 Dec 2026 | 08 Room lifecycle · M2 · R2, R3 | [Lifecycle, deadline, frozen snapshot and browser checks](#08-room-lifecycle--12-dec-2026) passed on disposable PostgreSQL and Chromium. | Start [09](feature-specs/09-collaborative-editor.spec.md) on request with the `code` text root, room deadline and initial snapshot. |
 
 ### 01 Foundation · 11 Dec 2026
 
@@ -107,6 +108,13 @@ Use Planned, In progress, Blocked or Verified. For an external dependency, recor
 - **Token handling.** Checked the fragment-free location and browser back/forward traversal, no browser storage, no raw token in the audited request URLs, headers or unrelated bodies, no raw link left in the owner page after copying, and no invite or session secret in captured API logs. The intended issuance response, clipboard and redemption body carry the token. Hosted telemetry is a later feature.
 - **Regression and cleanup.** `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (5), `pnpm build`, `pnpm test:db` (8), `pnpm test:auth` (4 Node entries and 4 Chromium cases), `pnpm test:assessment` (7 Node entries and 4 Chromium cases), `pnpm test:interviews` (7 Node entries and 5 Chromium cases), `TRESTEL_API_PORT=53100 pnpm verify:health` (1), and `TRESTEL_API_PORT=53101 TRESTEL_WEB_PORT=53102 TRESTEL_PREVIEW_PORT=53103 pnpm test:browser` (9) passed. The verifiers removed their disposable containers and volumes. Hosted CI and deployment verification remain open.
 - **Decisions and limits.** Each visible lobby tab checks room state every three seconds. Guest presence represents recorded membership. An uncopied link can be shown temporarily in the owner’s browser when clipboard access fails. The check after deletion is immediate access revocation. Physical cleanup, live socket delivery, and task access following Start belong to later units.
+
+### 08 Room lifecycle · 12 Dec 2026
+
+- **HTTP and persistence.** `pnpm test:lifecycle` passed seven Node test entries and two Chromium cases. Problem returned 404 before Start and for a foreign room. A missing guest and early End returned 409. Candidate Start and End returned 403. Concurrent Start and repeated End created one event per transition. The [verifier](../packages/db/test/room-lifecycle.test.ts) independently decoded the starter snapshot, checked the source digests and compared the public projection with OpenAPI. It confirmed that End includes an edit holding the lock first and rejects an edit queued behind End. The edit writer denied a mutation at the exact fake deadline while the room row still said live. A fresh expiry sweep closed that persisted room at the original deadline and recorded one system End.
+- **Browser reproduction.** Used separate owner and candidate profiles on `https://localhost:57088/rooms/<id>`. Started after admission, reloaded the candidate with its wall clock shifted an hour, and compared both countdowns within two seconds and both problem statements. Exercised visibility refresh, keyboard pane resizing and tabs, a failed Start followed by keyboard retry, Cancel End and confirmed End. Both profiles stayed read-only after reload. Inspected candidate waiting, live problem, owner error, End dialog and final code captures at 1440×900 and 390×844. Axe WCAG A/AA checks passed. The [local walkthrough](../README.md#start-and-end-an-interview) uses `https://localhost:5173/rooms/<id>`.
+- **Regression and cleanup.** `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (5), `pnpm build`, `pnpm test:db` (8), `pnpm test:auth` (4 Node and 4 Chromium), `pnpm test:assessment` (7 Node and 4 Chromium), `pnpm test:interviews` (7 Node and 5 Chromium), `pnpm test:invitations` (7 Node and 3 Chromium), `TRESTEL_API_PORT=53100 pnpm verify:health` (1), and `TRESTEL_API_PORT=53101 TRESTEL_WEB_PORT=53102 TRESTEL_PREVIEW_PORT=53103 pnpm test:browser` (9) passed. The disposable containers and volumes were removed. Hosted CI, deployment and workload measurements remain open.
+- **Decisions and limits.** [Migration 007](../packages/db/migrations/007_room_lifecycle.sql) adds lifecycle grants and optional published constraints. The [Problem contract](../docs/engineering/openapi.json) adds optional `finalSource` so an ended room can show frozen code while retaining the original starter. Visible tabs refresh room state every three seconds and use the HTTP server timestamp for display. The database checks the deadline under the room lock even if the next sweep has yet to run. Closing replays edits after the latest snapshot under that lock, so replay cost grows with unsnapshotted edits. Live editor transport and periodic checkpoints are later units. End preserves accepted work; the submission and worker workflow is scheduled for Features 11–14.
 
 ## Release criteria
 
