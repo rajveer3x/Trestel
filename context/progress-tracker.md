@@ -1,10 +1,10 @@
 # Trestel build order
 
-**Next up is [04 Sign-in, sessions and authorization](feature-specs/04-authentication.spec.md).** Features 01–03 are verified locally. The remaining 24 units are planned. See the [local setup and verification commands](../README.md). Deployment and interview workload measurements remain open.
+**Next up is [05 Assessment library and question editor](feature-specs/05-assessment-authoring.spec.md).** Features 01–04 are verified locally. The remaining 23 units are planned. See the [local setup and verification commands](../README.md). Deployment and interview workload measurements remain open.
 
 ## How to run one feature
 
-> Implement context/feature-specs/04-authentication.spec.md. Read AGENTS.md and the six context files first. Run the acceptance checks, update the tracker and give me the four-part learning handoff.
+> Implement context/feature-specs/05-assessment-authoring.spec.md. Read AGENTS.md and the six context files first. Run the acceptance checks, update the tracker and give me the four-part learning handoff.
 
 For subsequent features, replace the path with the next linked file. The previous spec is the entry condition, including its earlier dependencies. Check its actual behavior before starting. Work through the sequence one file per request. The guide at [docs/engineering](../docs/engineering/README.md) explains which source controls each decision.
 
@@ -15,7 +15,7 @@ For subsequent features, replace the path with the next linked file. The previou
 | [01 Workspace, API and local services](feature-specs/01-foundation.spec.md) | M0 | R7 | Verified |
 | [02 Migrations, data ownership and seed](feature-specs/02-database.spec.md) | M0 | R1, R2 | Verified |
 | [03 The shared interface and responsive shell](feature-specs/03-interface.spec.md) | M0 | R2, R3 | Verified |
-| [04 Sign-in, sessions and authorization](feature-specs/04-authentication.spec.md) | M1 | R2 | Planned |
+| [04 Sign-in, sessions and authorization](feature-specs/04-authentication.spec.md) | M1 | R2 | Verified |
 | [05 Assessment library and question editor](feature-specs/05-assessment-authoring.spec.md) | M1 | R1 | Planned |
 | [06 Interview dashboard and room creation](feature-specs/06-interview-workspace.spec.md) | M1 | R1, R2 | Planned |
 | [07 Private invitation and candidate lobby](feature-specs/07-invitations.spec.md) | M1 | R2 | Planned |
@@ -52,6 +52,7 @@ Use Planned, In progress, Blocked or Verified. For an external dependency, recor
 | 11 Dec 2026 | 01 Foundation · M0 · R7 | [Clean install, HTTP contracts and service failure drills](#01-foundation--11-dec-2026) passed locally. | Start [02](feature-specs/02-database.spec.md) on request with the migration ledger and role boundaries. |
 | 11 Dec 2026 | 02 Database · M0 · R1, R2 | [Migration, seed, role grants and restore checks](#02-database--11-dec-2026) passed on disposable PostgreSQL. | Start [03](feature-specs/03-interface.spec.md) on request with the shared interface shell. |
 | 11 Dec 2026 | 03 Interface · M0 · R2, R3 | [Browser, accessibility and outage checks](#03-interface--11-dec-2026) passed locally. | Start [04](feature-specs/04-authentication.spec.md) on request with session and authorization contracts. |
+| 12 Dec 2026 | 04 Authentication · M1 · R2 | [Credential races, authorization and HTTPS browser checks](#04-authentication--12-dec-2026) passed on disposable PostgreSQL and Chromium. | Start [05](feature-specs/05-assessment-authoring.spec.md) on request with the owner session and ownership helpers. |
 
 ### 01 Foundation · 11 Dec 2026
 
@@ -74,6 +75,13 @@ Use Planned, In progress, Blocked or Verified. For an external dependency, recor
 - **Browser checks.** Installed Chromium with `pnpm --filter @trestel/web exec playwright install chromium`. `pnpm test:browser` passed all 9 tests after generating the three macOS arm64 screenshot baselines. Inspected rendered room views at 1440×900, 1024×768 and 390×844 and the workspace error state at desktop and phone widths. The suite checked real 200% Chromium tab zoom, keyboard order and skip focus, Escape and dialog focus return, pane resizing and persistence, reduced motion, unbroken IDs and 64 KiB output. Axe reported zero WCAG A/AA violations in the audited states. Separate browser contexts exercised interviewer and candidate previews.
 - **Recovery and production.** Stopped and restarted the real Fastify process while the browser stayed open. Retry reported the outage and then recovery with the title intact. The suite also exercised error-boundary retry and a test 403. The production preview at `https://localhost:4173/dev/ui` showed Page not found and the built JavaScript omitted gallery fixtures.
 - **Regression and scope.** `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (5 passed), `pnpm build`, `pnpm test:db` (8 passed) and `pnpm verify:health` (1 passed) passed. The shell keeps one code region mounted across responsive layouts and stores only pane widths in device-local browser storage. Preview roles and interview data are synthetic. Live authentication and collaboration remain later features. Hosted CI was configured and has yet to run. Other platforms capture screenshots for review, with pixel comparison configured for the Apple Silicon macOS baselines.
+
+### 04 Authentication · 12 Dec 2026
+
+- **Credential and session checks.** `pnpm test:auth` passed the Node acceptance suite and all four Chromium cases. The [verifier](../scripts/verify-auth.ts) ran the actual issuer in a pseudo-terminal and exercised the app role on disposable PostgreSQL 17.12. Two concurrent exchanges returned 200 and 409 with one session hash stored. A failed session insert returned a safe 503 and rolled back consumption, so a retry succeeded. Verified rejection of reuse, expiry, forged role, disallowed origin, missing or stale CSRF, invalid media and oversized credentials. Verified cookie rotation, CLI revocation, session expiry, per-source 429 with Retry-After, operator denial, 404 for a foreign owner and absence of authentication secrets from API logs. [Migration 003](../packages/db/migrations/003_authentication.sql) limits the app role to credential consumption and session access.
+- **Browser reproduction.** The isolated HTTPS run used `https://localhost:54499/sign-in`. It issued a synthetic credential with `pnpm auth:issue --role owner --alias Browser-owner-1440`, entered `/account`, refreshed, signed out while another tab was open, saw the reuse error, and signed in with a fresh credential. An operator went to `/ops` and saw Access denied at `/account`. Inspected Chromium captures at 1440×900 and 390×844 for the home link, sign-in, validation and reuse messages, both account views and denial. Keyboard, cookie flags, cross-tab state, no-store, spoofed forwarding headers and axe WCAG A/AA checks passed. The [local walkthrough](../README.md#sign-in) uses `https://localhost:5173/sign-in`.
+- **Regression and cleanup.** `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (5), `pnpm build`, `pnpm test:db` (8), `TRESTEL_API_PORT=53100 pnpm verify:health` (1) and `TRESTEL_API_PORT=53101 TRESTEL_WEB_PORT=53102 TRESTEL_PREVIEW_PORT=53103 pnpm test:browser` (9) passed. The regression runs used alternate loopback ports because the defaults were occupied. The verifier removed its disposable database and volume. Added the auth verifier to CI. Hosted CI and deployment verification remain open.
+- **Decisions and limits.** The issuer reuses accounts by role and case-sensitive alias. The one-minute login budget lives in the single API process and resets on restart. The HTTPS proxy supplies the client address, and the per-session CSRF token is derived from the opaque cookie secret. Account pages use in-memory identity and receive server responses with `Cache-Control: no-store`. Actual room and socket authorization and workload measurements remain later checks.
 
 ## Release criteria
 

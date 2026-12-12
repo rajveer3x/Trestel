@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { X509Certificate } from "node:crypto";
-import { defineConfig } from "vite";
+import { defineConfig, type ProxyOptions } from "vite";
 
 function httpsOptions() {
   const directory = fileURLToPath(new URL("../../.local-https/", import.meta.url));
@@ -57,12 +57,31 @@ subjectAltName = DNS:localhost,IP:127.0.0.1
 
 export default defineConfig(({ command }) => {
   const https = command === "serve" ? httpsOptions() : undefined;
-  const proxy = {
+  const proxy: Record<string, ProxyOptions> = {
     "^/v1/rooms/[^/?]+/socket(?:\\?|$)": { target: "ws://127.0.0.1:3001", ws: true },
-    "^/(?:v1|health)(?:/|$)": { target: "http://127.0.0.1:3000" },
+    "^/(?:v1|health)(?:/|$)": {
+      target: `http://127.0.0.1:${process.env.TRESTEL_API_PORT ?? 3000}`,
+      configure(proxy) {
+        proxy.on("proxyReq", (forwarded, incoming) => {
+          forwarded.setHeader("X-Forwarded-For", incoming.socket.remoteAddress ?? "127.0.0.1");
+        });
+      },
+    },
   };
   return {
-    server: { host: "localhost", port: 5173, strictPort: true, ...(https && { https }), proxy },
-    preview: { host: "localhost", port: 4173, strictPort: true, ...(https && { https }), proxy },
+    server: {
+      host: "localhost",
+      port: Number(process.env.TRESTEL_WEB_PORT ?? 5173),
+      strictPort: true,
+      ...(https && { https }),
+      proxy,
+    },
+    preview: {
+      host: "localhost",
+      port: Number(process.env.TRESTEL_PREVIEW_PORT ?? 4173),
+      strictPort: true,
+      ...(https && { https }),
+      proxy,
+    },
   };
 });

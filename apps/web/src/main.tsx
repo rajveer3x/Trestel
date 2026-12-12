@@ -1,14 +1,15 @@
 import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, RouterProvider, type RouteObject } from "react-router";
+import { createBrowserRouter, Link, RouterProvider, type RouteObject } from "react-router";
 import { AppShell } from "./shells.tsx";
 import { ErrorBoundary, StatusText } from "./ui.tsx";
 import { ApiStatus } from "./ApiStatus.tsx";
+import { Account, SessionLayout, SignIn } from "./Session.tsx";
 import "./styles.css";
 
 function Home() {
   return (
-    <AppShell>
+    <AppShell navigation={<Link to="/sign-in">Sign in</Link>}>
       <div className="home">
         <h1>Trestel</h1>
         <p className="muted">Technical interview workspace</p>
@@ -27,9 +28,26 @@ function NotFound() {
   );
 }
 
-type AppRoute = RouteObject & { path: "/" | "/dev/ui" | "*" };
+type AppRoute = RouteObject & {
+  path?:
+    | "/"
+    | "/sign-in"
+    | "/account"
+    | "/ops"
+    | "/dev/ui"
+    | "*";
+  children?: AppRoute[];
+};
 const routes: AppRoute[] = [
   { path: "/", element: <Home /> },
+  {
+    element: <SessionLayout />,
+    children: [
+      { path: "/sign-in", element: <SignIn /> },
+      { path: "/account", element: <Account requiredRole="owner" /> },
+      { path: "/ops", element: <Account requiredRole="operator" /> },
+    ],
+  },
   { path: "*", element: <NotFound /> },
 ];
 if (import.meta.env.DEV) {

@@ -1,11 +1,26 @@
+import { createPool } from "@trestel/db";
+import { createSessionStore } from "@trestel/db/sessions";
 import { createApi } from "./app.ts";
+import { registerSessionRoutes } from "./auth.ts";
 import { readConfig } from "./config.ts";
 import { createReadiness, dependencyProbes } from "./readiness.ts";
 
+
 async function start() {
   const config = readConfig(process.env);
-  const app = createApi(createReadiness(dependencyProbes(config)), true);
-  await app.listen({ host: "127.0.0.1", port: 3000 });
+  const app = createApi(createReadiness(dependencyProbes(config)), true, true);
+  const pool = createPool({
+    host: "127.0.0.1",
+    port: config.postgres.port,
+    database: "trestel",
+    user: "trestel_app",
+    password: config.appPassword,
+    statement_timeout: 3000,
+  });
+  app.addHook("onClose", () => pool.end());
+  const sessions = createSessionStore(pool);
+  registerSessionRoutes(app, sessions, config.origin);
+  await app.listen({ host: "127.0.0.1", port: config.apiPort });
 
   let closing = false;
   async function shutdown() {
@@ -24,6 +39,6 @@ async function start() {
 }
 
 start().catch(() => {
-  console.error("API startup failed. Check the local environment and port 3000.");
+  console.error("API startup failed. Check the local environment and API port.");
   process.exitCode = 1;
 });

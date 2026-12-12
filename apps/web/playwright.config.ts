@@ -1,10 +1,13 @@
 import { defineConfig } from "@playwright/test";
 
+const origin = `https://localhost:${process.env.TRESTEL_WEB_PORT ?? 5173}`;
+const preview = `https://localhost:${process.env.TRESTEL_PREVIEW_PORT ?? 4173}`;
+
 export default defineConfig({
   testDir: "./test",
   workers: 1,
   use: {
-    baseURL: "https://localhost:5173",
+    baseURL: origin,
     ignoreHTTPSErrors: true,
     browserName: "chromium",
   },
@@ -12,13 +15,13 @@ export default defineConfig({
   webServer: [
     {
       command: "pnpm dev",
-      url: "https://localhost:5173",
+      url: origin,
       ignoreHTTPSErrors: true,
       timeout: 30_000,
     },
     {
       command: "pnpm preview",
-      url: "https://localhost:4173",
+      url: preview,
       ignoreHTTPSErrors: true,
       timeout: 30_000,
     },

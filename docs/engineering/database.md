@@ -24,6 +24,10 @@ erDiagram
 
 A version ID is also the fixture-set ID. It pins language, rubric, limits and image digest. The original authoring document uses the Content schema in [OpenAPI](openapi.json). The public version excludes referenceSource and raw hidden fixtures. The grader reads test_cases. Public responses use public_examples and a server-calculated hidden count.
 
+Migration 003 grants the app role read access to selected identity columns, permission to consume login credentials, and permission to insert or revoke account sessions. Provisioning stays on the administrator socket. The exchange consumes a 32-byte secret hash, revokes any presented session and inserts the new session hash in one transaction. Both expiry checks use the database clock.
+
+Room deletion revokes outstanding invitations and scoped guest sessions in the same transaction as the deletion marker. Private room reads and the copilot consent view exclude deleted rooms. Physical cleanup remains a later feature.
+
 ## Execution and reviewer evidence
 
 ```mermaid

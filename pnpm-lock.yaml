@@ -26,6 +26,9 @@ importers:
       '@trestel/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@trestel/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       fastify:
         specifier: 5.12.8
         version: 5.12.8
@@ -42,6 +45,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@trestel/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       react:
         specifier: 19.2.9
         version: 19.2.9

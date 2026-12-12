@@ -762,3 +762,22 @@ dialog::backdrop {
     --motion: 0ms;
   }
 }
+
+.access-card {
+  display: grid;
+  gap: var(--space-4);
+  width: min(100%, 440px);
+  margin: clamp(var(--space-4), 9vh, 88px) auto;
+  padding: clamp(var(--space-4), 5vw, var(--space-8));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.access-form {
+  display: grid;
+  gap: var(--space-4);
+}
+.access-form .button,
+.access-card > .button {
+  justify-self: start;
+}

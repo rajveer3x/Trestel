@@ -8,6 +8,8 @@ Use HTTPS on one origin. A member has any valid session. An owner controls the n
 
 For provisioned owner or operator access, issue a 32-byte random one-time login credential via a local operator console. Store only its hash, principal and ten-minute expiry. Consume in a conditional update. Guests use a separate invite fragment with 15-minute expiry. Remove it from browser history and redeem in the body. Both paths set an opaque, rotated __Host-trestel cookie with Secure, HttpOnly, Path=/, SameSite=Lax, no Domain and a four-hour maximum. Validate Origin and JSON for unauthenticated exchanges. Require a session-bound CSRF header on authenticated mutations. Reject cross-origin reads. Set Cache-Control to no-store on private responses.
 
+For sign-in, an unavailable, expired or consumed credential returns 409 `state_conflict` with the same message. Five unsuccessful exchanges from one source fill a one-minute budget on the API process. While that budget is full, return 429 with `Retry-After`. The trusted loopback proxy must overwrite the forwarding address with its observed client address. Authenticated logout uses the bodyless DELETE contract with both Origin and X-CSRF-Token.
+
 ## Operations
 
 A dash means no body. Types are named exactly as in the contract. Time is UTC. IDs are UUIDs. Collections with cursor and limit default to 25 and cap at 100. Sort newest timestamp then UUID descending, sign the cursor with the endpoint, identity and filters. Events use ascending sequence, after=0 starts history. Snapshot lookup takes at=seq. Omit optional fields when absent.

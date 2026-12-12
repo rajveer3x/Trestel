@@ -1,6 +1,6 @@
 # Trestel
 
-Trestel has a React interface shell, a local Fastify API and a PostgreSQL workspace with a seeded reference assessment. The [build tracker](context/progress-tracker.md) lists the remaining interview features.
+Trestel has a React interface shell, secure sign-in for provisioned interviewers and operators, and a PostgreSQL workspace with a seeded reference assessment. The [build tracker](context/progress-tracker.md) lists the remaining interview features.
 
 ## Prerequisites
 
@@ -23,7 +23,7 @@ writeFileSync(".env", `POSTGRES_PASSWORD=${secret()}\nREDIS_PASSWORD=${secret()}
 JS
 ```
 
-Keep `.env` private. Both Compose and `pnpm dev` read it. Exported shell variables take precedence. Set `TRESTEL_PG_PORT` and `TRESTEL_REDIS_PORT` there if needed. Ports must be integers in 1–65535 and passwords must be nonblank single lines. PostgreSQL initializes its probe password only on an empty volume. Keep the original password when reusing a volume. The API connects as `trestel_health`. Local administration uses `docker compose exec postgres psql -U postgres -d trestel` over the container socket.
+Keep `.env` private. Both Compose and `pnpm dev` read it. Exported shell variables take precedence. Set `TRESTEL_PG_PORT` and `TRESTEL_REDIS_PORT` there if needed. Ports must be integers in 1–65535 and passwords must be nonblank single lines. PostgreSQL initializes its probe password only on an empty volume. Keep the original password when reusing a volume. Readiness connects as `trestel_health`. Sign-in uses `trestel_app`. Local administration uses `docker compose exec postgres psql -U postgres -d trestel` over the container socket.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -89,6 +89,30 @@ pnpm test:browser
 
 On Linux use `playwright install --with-deps chromium` if browser system libraries are missing. The suite checks all viewports, actual Chromium tab zoom, keyboard behavior, contrast, API recovery and the built route. Apple Silicon macOS compares against the three versioned screenshots. Other platforms run the same interaction and accessibility checks and save screenshots in `apps/web/test-results/` for review.
 
+## Sign in
+
+Run these commands once on the local stack. In `psql`, enter `\password trestel_app`, set a unique password, and exit with `\q`. Save the same value in the private `.env` as `TRESTEL_APP_DB_PASSWORD`, then start or restart `pnpm dev`.
+
+```sh
+docker compose up -d --wait postgres redis
+pnpm db:migrate
+docker compose exec postgres psql -X -U postgres -d trestel
+```
+
+From an interactive administrator terminal with local Compose access, issue a credential.
+
+```sh
+pnpm auth:issue --role owner --alias Raj
+```
+
+Paste the credential at [the local sign-in page](https://localhost:5173/sign-in). The interviewer account opens at `/account`. Use `--role operator` to provision an account for `/ops`. The same role and case-sensitive alias address the same account. Every issue command creates a fresh ten-minute, single-use credential. A successful exchange creates a four-hour session. Refresh restores it. Sign out revokes the current session and updates the other open tabs. Reusing the credential gives a safe error. Issue a fresh one to sign in again.
+
+To revoke all sessions and unused credentials for an account, run `pnpm auth:revoke --role owner --alias Raj`. The account can receive a new credential afterward. Keep credentials in the invoking terminal and share them privately with the intended recipient.
+
+The exact local web origin is `https://localhost:5173`. For a different local web port, export `TRESTEL_WEB_PORT` and set the matching `TRESTEL_WEB_ORIGIN` for the API. The development HTTPS proxy replaces `X-Forwarded-For` and forwards the original `Origin` to the private loopback API. `TRESTEL_API_PORT` can select an alternate loopback port when exported for both processes.
+
+Run `pnpm test:auth` after installing Chromium as above. The verifier uses a disposable Compose project, temporary ports and synthetic owner and operator credentials. It removes its database and volume after the HTTP and browser checks. Its CLI fixture uses the system `script` command to capture a test credential from a pseudo-terminal.
+
 ## Database
 
 Start the local PostgreSQL service and run the migration and seed commands from
@@ -102,7 +126,7 @@ pnpm db:seed
 pnpm db:status
 ```
 
-Expect `0 pending migrations, 2 applied` and `1 published seed, seed version 1`.
+Expect `0 pending migrations, 3 applied` and `1 published seed, seed version 1`.
 The first run loads the baseline, separate service grants and the reviewed
 30-minute First occurrence assessment. Repeating either command preserves
 existing data and the seed's IDs. The seed carries no sign-in credentials.
@@ -141,6 +165,8 @@ Migration SQL and its ledger entries commit together. If a migration fails,
 correct the unapplied migration and rerun `pnpm db:migrate`. If a checksum
 differs, recover the original applied file before continuing. Add a new numbered
 migration for subsequent schema changes.
+
+Migration 003 adds session and credential privileges over existing tables. An application rollback can retain the migration.
 
 Before changes to retained data, stop writers and save a protected backup.
 The following example keeps the archive private and restores it into a new

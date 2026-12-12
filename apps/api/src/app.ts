@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { healthSchema, unavailableSchema } from "@trestel/contracts";
-import Fastify, { type FastifyReply } from "fastify";
+import Fastify, { type FastifyReply, type FastifyServerOptions } from "fastify";
+import { AuthError, sendAuthError } from "./auth.ts";
 
 const schema = {
   querystring: { type: "object", additionalProperties: false },
@@ -15,7 +16,11 @@ function unavailable(traceId: string) {
   return { code: "unavailable", message: "Service temporarily unavailable.", traceId };
 }
 
-export function createApi(ready: () => Promise<boolean>, logging = false) {
+export function createApi(
+  ready: () => Promise<boolean>,
+  logging: FastifyServerOptions["logger"] = false,
+  trustProxy = false,
+) {
   const app = Fastify({
     logger: logging,
     logController: new Fastify.LogController({ disableRequestLogging: true }),
@@ -25,10 +30,19 @@ export function createApi(ready: () => Promise<boolean>, logging = false) {
       reply.code(400).send(invalidRequest(request.id));
     },
     bodyLimit: 128 * 1024,
-    ajv: { customOptions: { removeAdditional: false } },
+    trustProxy: (address, hop) => trustProxy && hop === 0 && address === "127.0.0.1",
+    ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
   });
 
   app.setErrorHandler((error, request, reply) => {
+    if (error instanceof AuthError) return sendAuthError(error, request, reply);
+    if (error instanceof Error && "statusCode" in error) {
+      if (error.statusCode === 413)
+        return sendAuthError(new AuthError("too_large"), request, reply);
+      if (error.statusCode === 415)
+        return sendAuthError(new AuthError("unsupported_media"), request, reply);
+      if (error.statusCode === 400) return reply.code(400).send(invalidRequest(request.id));
+    }
     if (error instanceof Error && "validation" in error) {
       return reply.code(400).send(invalidRequest(request.id));
     }

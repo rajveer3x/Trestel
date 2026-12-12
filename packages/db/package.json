@@ -6,6 +6,10 @@
     ".": {
       "development": "./src/index.ts",
       "default": "./dist/index.js"
+    },
+    "./sessions": {
+      "development": "./src/sessions.ts",
+      "default": "./dist/sessions.js"
     }
   },
   "dependencies": {

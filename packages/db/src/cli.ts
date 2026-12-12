@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
+import { parseArgs } from "node:util";
 
 const root = new URL("../", import.meta.url);
 const lock = "SELECT pg_advisory_xact_lock(205043343, 2) \\g /dev/null\n";
@@ -39,7 +40,70 @@ function psql(input: string, vars: Record<string, string> = {}) {
   return result.stdout.trim();
 }
 
+function manageCredential(command: "issue" | "revoke") {
+  const usage = `Usage: pnpm auth:${command} --role owner|operator --alias <name>`;
+  let values: { role?: string; alias?: string };
+  try {
+    ({ values } = parseArgs({
+      args: process.argv.slice(3),
+      options: { role: { type: "string" }, alias: { type: "string" } },
+    }));
+  } catch {
+    throw new Error(usage);
+  }
+  const { role } = values;
+  const alias = values.alias?.trim().normalize("NFC");
+  if (
+    (role !== "owner" && role !== "operator") ||
+    !alias ||
+    [...alias].length > 64 ||
+    /\p{C}/u.test(alias)
+  ) {
+    throw new Error(usage);
+  }
+
+  const account = { role, alias, subject: `local:${role}:${alias}` };
+  const begin = `BEGIN;
+${lock}
+SET LOCAL ROLE trestel_migrator;
+SET LOCAL search_path = trestel, pg_catalog;
+`;
+  if (command === "revoke") {
+    const matched = psql(
+      `${begin}
+DELETE FROM login_credentials c USING users u
+WHERE u.subject = :'subject' AND u.role = :'role' AND c.user_id = u.id AND c.used_at IS NULL;
+UPDATE sessions s SET revoked_at = clock_timestamp() FROM users u
+WHERE u.subject = :'subject' AND u.role = :'role' AND s.user_id = u.id AND s.revoked_at IS NULL;
+SELECT 1 FROM users WHERE subject = :'subject' AND role = :'role';
+COMMIT;`,
+      account,
+    );
+    if (matched !== "1") throw new Error("No local account matches that role and alias.");
+    console.log("Revocation complete.");
+    return;
+  }
+
+  if (!process.stdout.isTTY) throw new Error("Issue credentials from an interactive terminal.");
+  const credential = randomBytes(32).toString("base64url");
+  const hash = createHash("sha256").update(credential).digest("hex");
+  const issued = psql(
+    `${begin}
+INSERT INTO users (subject, role, alias) VALUES (:'subject', :'role', :'alias')
+ON CONFLICT (subject) DO NOTHING;
+INSERT INTO login_credentials (secret_hash, user_id, expires_at)
+SELECT decode(:'hash', 'hex'), id, clock_timestamp() + interval '10 minutes'
+FROM users WHERE subject = :'subject' AND role = :'role'
+RETURNING 1;
+COMMIT;`,
+    { ...account, hash },
+  );
+  if (issued !== "1") throw new Error("Could not issue a credential for this account.");
+  console.log(`Single-use credential (expires in 10 minutes):\n${credential}`);
+}
+
 function run(command: string | undefined) {
+  if (command === "issue" || command === "revoke") return manageCredential(command);
   if (command !== "migrate" && command !== "status" && command !== "seed") {
     throw new Error("Expected migrate, status or seed.");
   }
@@ -133,7 +197,9 @@ ${readFileSync(new URL("seed/first-occurrence.sql", root), "utf8")}
 DO $$ BEGIN RAISE EXCEPTION 'Run migrations first' USING ERRCODE = 'P0202'; END $$;
 \\endif
 COMMIT;`,
-    Object.fromEntries(Object.entries(manifest).map(([key, value]) => [key, String(value)])),
+    {
+      ...Object.fromEntries(Object.entries(manifest).map(([key, value]) => [key, String(value)])),
+    },
   );
   console.log("First occurrence published, seed version 1.");
 }

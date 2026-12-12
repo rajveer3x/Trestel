@@ -15,6 +15,9 @@ const viewport = [
   { width: 390, height: 844 },
 ] as const;
 const root = fileURLToPath(new URL("../../../", import.meta.url));
+const origin = `https://localhost:${process.env.TRESTEL_WEB_PORT ?? 5173}`;
+const preview = `https://localhost:${process.env.TRESTEL_PREVIEW_PORT ?? 4173}`;
+const apiPort = process.env.TRESTEL_API_PORT ?? 3000;
 let api: ChildProcess | undefined;
 
 async function startApi() {
@@ -32,7 +35,7 @@ async function startApi() {
   await expect
     .poll(async () => {
       expect(child.exitCode).toBeNull();
-      return fetch("http://127.0.0.1:3000/health/live")
+      return fetch(`http://127.0.0.1:${apiPort}/health/live`)
         .then((response) => response.status)
         .catch(() => 0);
     })
@@ -147,8 +150,8 @@ test("separate role previews show appropriate panes", async ({ browser }) => {
     const ownerPage = await owner.newPage();
     const candidatePage = await candidate.newPage();
     await Promise.all([
-      ownerPage.goto("https://localhost:5173/dev/ui"),
-      candidatePage.goto("https://localhost:5173/dev/ui"),
+      ownerPage.goto(`${origin}/dev/ui`),
+      candidatePage.goto(`${origin}/dev/ui`),
     ]);
     await ownerPage.getByRole("tab", { name: "Notes" }).click();
     await expect(ownerPage.getByLabel("Private note")).toBeVisible();
@@ -190,7 +193,7 @@ test("200% browser zoom reflows at 1440px", async () => {
     });
     try {
       const page = await context.newPage();
-      await page.goto("https://localhost:5173/dev/ui");
+      await page.goto(`${origin}/dev/ui`);
       const before = await page.evaluate(() => ({ width: innerWidth, dpr: devicePixelRatio }));
       const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
       await worker.evaluate(async () => {
@@ -267,7 +270,7 @@ test("API outage and retry preserve form data", async ({ page }, info) => {
 });
 
 test("production excludes the development route and fixture chunk", async ({ page }) => {
-  await page.goto("https://localhost:4173/dev/ui");
+  await page.goto(`${preview}/dev/ui`);
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await page.getByRole("link", { name: "Trestel" }).click();
   await expect(page.getByRole("heading", { name: "Trestel" })).toBeVisible();
@@ -333,10 +336,10 @@ test("same-origin proxy keeps the room socket path, origin and subprotocol", asy
       });
     }, path);
     expect(protocol).toBe("trestel.v1");
-    expect(await received).toEqual({ path, origin: "https://localhost:5173", protocol });
+    expect(await received).toEqual({ path, origin, protocol });
     const apiReply = await page.request.get("/v1/session");
-    expect(apiReply.status()).toBe(404);
-    expect(await apiReply.json()).toMatchObject({ code: "not_found" });
+    expect(apiReply.status()).toBe(401);
+    expect(await apiReply.json()).toMatchObject({ code: "session_required" });
   } finally {
     await new Promise<void>((resolve, reject) =>
       upstream.close((error) => (error ? reject(error) : resolve())),

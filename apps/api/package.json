@@ -6,7 +6,8 @@
     "@trestel/contracts": "workspace:*",
     "fastify": "5.12.8",
     "ioredis": "5.11.1",
-    "pg": "8.23.1"
+    "pg": "8.23.1",
+    "@trestel/db": "workspace:*"
   },
   "devDependencies": {
     "@types/pg": "8.23.1"

@@ -81,7 +81,7 @@ test("the same API survives each dependency outage", async (t) => {
   async function check(route: "live" | "ready", expected: 200 | 503) {
     assert.equal(api.exitCode, null);
     const started = performance.now();
-    const response = await fetch(`http://127.0.0.1:3000/health/${route}`, {
+    const response = await fetch(`http://127.0.0.1:${process.env.TRESTEL_API_PORT ?? 3000}/health/${route}`, {
       signal: AbortSignal.timeout(1000),
       headers: {
         cookie: `session=${secrets.POSTGRES_PASSWORD}`,
@@ -105,7 +105,7 @@ test("the same API survives each dependency outage", async (t) => {
 
   try {
     await t.waitFor(() => assert.ok(logs.includes("Server listening") || api.exitCode !== null));
-    assert.equal(api.exitCode, null, "API could not start. Check port 3000.");
+    assert.equal(api.exitCode, null, "API could not start. Check the API port.");
     await check("live", 200);
     await check("ready", 200);
     for (const service of ["redis", "postgres"]) {
