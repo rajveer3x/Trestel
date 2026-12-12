@@ -5,6 +5,9 @@ import { AppShell } from "./shells.tsx";
 import { ErrorBoundary, StatusText } from "./ui.tsx";
 import { ApiStatus } from "./ApiStatus.tsx";
 import { Account, SessionLayout, SignIn } from "./Session.tsx";
+import { AssessmentEditor } from "./AssessmentEditor.tsx";
+import { AssessmentLibrary } from "./AssessmentLibrary.tsx";
+import { OwnerWorkspace } from "./OwnerWorkspace.tsx";
 import "./styles.css";
 
 function Home() {
@@ -34,6 +37,9 @@ type AppRoute = RouteObject & {
     | "/sign-in"
     | "/account"
     | "/ops"
+    | "/assessments"
+    | "/assessments/new"
+    | "/assessments/:assessmentId"
     | "/dev/ui"
     | "*";
   children?: AppRoute[];
@@ -46,6 +52,14 @@ const routes: AppRoute[] = [
       { path: "/sign-in", element: <SignIn /> },
       { path: "/account", element: <Account requiredRole="owner" /> },
       { path: "/ops", element: <Account requiredRole="operator" /> },
+      {
+        element: <OwnerWorkspace />,
+        children: [
+          { path: "/assessments", element: <AssessmentLibrary /> },
+          { path: "/assessments/new", element: <AssessmentEditor /> },
+          { path: "/assessments/:assessmentId", element: <AssessmentEditor /> },
+        ],
+      },
     ],
   },
   { path: "*", element: <NotFound /> },

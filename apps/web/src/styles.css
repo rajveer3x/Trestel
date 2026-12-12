@@ -781,3 +781,187 @@ dialog::backdrop {
 .access-card > .button {
   justify-self: start;
 }
+
+.assessment-page,
+.authoring-form,
+.candidate-preview,
+.publication-history {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+}
+.assessment-heading,
+.assessment-save,
+.assessment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.assessment-heading h1 {
+  margin-block: var(--space-1);
+}
+.assessment-heading .button {
+  text-decoration: none;
+}
+.assessment-actions {
+  justify-content: flex-start;
+}
+.assessment-search {
+  max-width: 360px;
+}
+.assessment-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.assessment-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(68px, auto) minmax(0, auto);
+  align-items: baseline;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.assessment-list li + li {
+  border-top: 1px solid var(--line);
+}
+.assessment-list a {
+  font-weight: 650;
+}
+.assessment-list-status {
+  color: var(--muted);
+  font: var(--text-label);
+}
+.assessment-page > .button,
+.publication-history > .button {
+  justify-self: start;
+}
+.assessment-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-block: var(--space-4);
+}
+.authoring-layout {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+.authoring-layout:not(.authoring-layout--preview) {
+  max-width: 680px;
+}
+.authoring-layout--preview {
+  grid-template-columns: minmax(0, 56fr) minmax(0, 44fr);
+  grid-template-areas: "form preview";
+}
+.authoring-layout--preview .authoring-form {
+  grid-area: form;
+}
+.authoring-form fieldset,
+.candidate-preview,
+.publication-history,
+.assessment-save,
+.assessment-feedback {
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.authoring-form fieldset {
+  display: grid;
+  gap: var(--space-4);
+}
+.authoring-form > fieldset {
+  scroll-margin-top: 96px;
+}
+.assessment-save {
+  position: sticky;
+  top: var(--space-2);
+  z-index: 1;
+}
+.authoring-form legend {
+  padding-inline: var(--space-2);
+  font-weight: 650;
+}
+.authoring-form textarea {
+  resize: vertical;
+}
+.authoring-form .case-fields {
+  background: var(--canvas);
+}
+.authoring-form :where(.case-fields) > .button {
+  justify-self: start;
+}
+.authoring-code {
+  font: var(--text-code);
+}
+.assessment-feedback[role="alert"] {
+  background: var(--error-soft);
+  scroll-margin-top: 96px;
+}
+.assessment-conflict {
+  display: grid;
+  gap: var(--space-3);
+  background: var(--warning-soft);
+}
+.candidate-preview {
+  grid-area: preview;
+  position: sticky;
+  top: var(--space-4);
+  max-height: calc(100dvh - 2 * var(--space-4));
+  overflow: auto;
+}
+.candidate-preview section {
+  display: grid;
+  gap: var(--space-2);
+}
+.candidate-preview pre {
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--subtle);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.assessment-prose {
+  white-space: pre-wrap;
+}
+.preview-example dt {
+  margin-block: var(--space-2) var(--space-1);
+  font: var(--text-label);
+}
+.publication-history {
+  margin-block-start: var(--space-6);
+  max-width: 680px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 767px) {
+  .assessment-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2);
+  }
+  .assessment-list li > .muted {
+    grid-column: 1 / -1;
+  }
+  .authoring-layout--preview {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "preview" "form";
+  }
+  .candidate-preview {
+    position: static;
+    max-height: 65vh;
+  }
+}
+
+.account-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: center;
+}

@@ -10,9 +10,14 @@
     "./sessions": {
       "development": "./src/sessions.ts",
       "default": "./dist/sessions.js"
+    },
+    "./assessments": {
+      "development": "./src/assessments.ts",
+      "default": "./dist/assessments.js"
     }
   },
   "dependencies": {
+    "@trestel/contracts": "workspace:*",
     "pg": "8.23.1"
   },
   "devDependencies": {

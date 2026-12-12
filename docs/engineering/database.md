@@ -26,6 +26,8 @@ A version ID is also the fixture-set ID. It pins language, rubric, limits and im
 
 Migration 003 grants the app role read access to selected identity columns, permission to consume login credentials, and permission to insert or revoke account sessions. Provisioning stays on the administrator socket. The exchange consumes a 32-byte secret hash, revokes any presented session and inserts the new session hash in one transaction. Both expiry checks use the database clock.
 
+Migration 004 gives the app role access to draft columns and published version metadata. Authoring queries scope every read and write by the authenticated owner. A save locks the row, compares `edit_version` and increments it only after accepting the edit. New case values are stored as JSONB in `inputValue` and `expectedValue`. The read projection serializes them to JSON text and supports the seed’s older text fields. Published versions and their fixtures keep their existing write restrictions.
+
 Room deletion revokes outstanding invitations and scoped guest sessions in the same transaction as the deletion marker. Private room reads and the copilot consent view exclude deleted rooms. Physical cleanup remains a later feature.
 
 ## Execution and reviewer evidence

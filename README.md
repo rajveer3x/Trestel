@@ -113,6 +113,14 @@ The exact local web origin is `https://localhost:5173`. For a different local we
 
 Run `pnpm test:auth` after installing Chromium as above. The verifier uses a disposable Compose project, temporary ports and synthetic owner and operator credentials. It removes its database and volume after the HTTP and browser checks. Its CLI fixture uses the system `script` command to capture a test credential from a pseudo-terminal.
 
+## Author an assessment
+
+Sign in with an owner credential, then choose **Assessments** on your account page or open [the local assessment library](https://localhost:5173/assessments). Choose **New assessment**, enter a title and problem statement, and add a public and a hidden case. For example, use `{"values":[2,2,3]}` and `2` for a public case, then `{"values":[]}` and `0` for a hidden case. Choose **Save draft**, refresh the resulting `/assessments/<id>` page and open **Candidate preview**. The public example and hidden-case count appear in the preview. Starter code and constraints appear when filled in.
+
+To try conflict recovery, open the same saved draft in two tabs, change the title in each and save the first tab. Saving the second displays **Draft conflict** and preserves that tab’s fields. **Copy local draft** copies the unsaved text so you can keep it before choosing **Reload latest draft**. The copy can contain private cases and reference source. Owner-only **Published versions** lists existing version numbers and IDs. Custom publication requires the validation workflow in Feature 15.
+
+Run `pnpm test:assessment` with Chromium installed. It creates a disposable PostgreSQL stack and runs the owner-scoped HTTP, pagination, validation and two-tab browser checks. It removes its database and volume after the run.
+
 ## Database
 
 Start the local PostgreSQL service and run the migration and seed commands from
@@ -126,7 +134,7 @@ pnpm db:seed
 pnpm db:status
 ```
 
-Expect `0 pending migrations, 3 applied` and `1 published seed, seed version 1`.
+Expect `0 pending migrations, 4 applied` and `1 published seed, seed version 1`.
 The first run loads the baseline, separate service grants and the reviewed
 30-minute First occurrence assessment. Repeating either command preserves
 existing data and the seed's IDs. The seed carries no sign-in credentials.
@@ -166,7 +174,7 @@ correct the unapplied migration and rerun `pnpm db:migrate`. If a checksum
 differs, recover the original applied file before continuing. Add a new numbered
 migration for subsequent schema changes.
 
-Migration 003 adds session and credential privileges over existing tables. An application rollback can retain the migration.
+Migrations 003 and 004 add grants over existing tables. Migration 004 also adds an index for published version history. An application rollback can retain both migrations. To remove the grants or index, stop the affected API and reverse them in a new migration so the applied ledger stays valid.
 
 Before changes to retained data, stop writers and save a protected backup.
 The following example keeps the archive private and restores it into a new

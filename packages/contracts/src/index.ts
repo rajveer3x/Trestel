@@ -46,3 +46,5 @@ export const identitySchema = {
   required: ["userId", "alias", "role", "csrfToken", "expiresAt"],
   additionalProperties: false,
 } as const;
+
+export * from "./assessments.ts";

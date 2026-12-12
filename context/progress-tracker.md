@@ -1,10 +1,10 @@
 # Trestel build order
 
-**Next up is [05 Assessment library and question editor](feature-specs/05-assessment-authoring.spec.md).** Features 01–04 are verified locally. The remaining 23 units are planned. See the [local setup and verification commands](../README.md). Deployment and interview workload measurements remain open.
+**Next up is [06 Interview dashboard and room creation](feature-specs/06-interview-workspace.spec.md).** Features 01–05 are verified locally. The remaining 22 units are planned. See the [local setup and verification commands](../README.md). Deployment and interview workload measurements remain open.
 
 ## How to run one feature
 
-> Implement context/feature-specs/05-assessment-authoring.spec.md. Read AGENTS.md and the six context files first. Run the acceptance checks, update the tracker and give me the four-part learning handoff.
+> Implement context/feature-specs/06-interview-workspace.spec.md. Read AGENTS.md and the six context files first. Run the acceptance checks, update the tracker and give me the four-part learning handoff.
 
 For subsequent features, replace the path with the next linked file. The previous spec is the entry condition, including its earlier dependencies. Check its actual behavior before starting. Work through the sequence one file per request. The guide at [docs/engineering](../docs/engineering/README.md) explains which source controls each decision.
 
@@ -16,7 +16,7 @@ For subsequent features, replace the path with the next linked file. The previou
 | [02 Migrations, data ownership and seed](feature-specs/02-database.spec.md) | M0 | R1, R2 | Verified |
 | [03 The shared interface and responsive shell](feature-specs/03-interface.spec.md) | M0 | R2, R3 | Verified |
 | [04 Sign-in, sessions and authorization](feature-specs/04-authentication.spec.md) | M1 | R2 | Verified |
-| [05 Assessment library and question editor](feature-specs/05-assessment-authoring.spec.md) | M1 | R1 | Planned |
+| [05 Assessment library and question editor](feature-specs/05-assessment-authoring.spec.md) | M1 | R1 | Verified |
 | [06 Interview dashboard and room creation](feature-specs/06-interview-workspace.spec.md) | M1 | R1, R2 | Planned |
 | [07 Private invitation and candidate lobby](feature-specs/07-invitations.spec.md) | M1 | R2 | Planned |
 | [08 Start, timing and end of interview](feature-specs/08-room-lifecycle.spec.md) | M2 | R2, R3 | Planned |
@@ -53,6 +53,7 @@ Use Planned, In progress, Blocked or Verified. For an external dependency, recor
 | 11 Dec 2026 | 02 Database · M0 · R1, R2 | [Migration, seed, role grants and restore checks](#02-database--11-dec-2026) passed on disposable PostgreSQL. | Start [03](feature-specs/03-interface.spec.md) on request with the shared interface shell. |
 | 11 Dec 2026 | 03 Interface · M0 · R2, R3 | [Browser, accessibility and outage checks](#03-interface--11-dec-2026) passed locally. | Start [04](feature-specs/04-authentication.spec.md) on request with session and authorization contracts. |
 | 12 Dec 2026 | 04 Authentication · M1 · R2 | [Credential races, authorization and HTTPS browser checks](#04-authentication--12-dec-2026) passed on disposable PostgreSQL and Chromium. | Start [05](feature-specs/05-assessment-authoring.spec.md) on request with the owner session and ownership helpers. |
+| 12 Dec 2026 | 05 Assessment authoring · M1 · R1 | [Draft editing, role boundaries, pagination and browser checks](#05-assessment-authoring--12-dec-2026) passed on disposable PostgreSQL and Chromium. | Start [06](feature-specs/06-interview-workspace.spec.md) on request with the owner-scoped published version listing. |
 
 ### 01 Foundation · 11 Dec 2026
 
@@ -82,6 +83,13 @@ Use Planned, In progress, Blocked or Verified. For an external dependency, recor
 - **Browser reproduction.** The isolated HTTPS run used `https://localhost:54499/sign-in`. It issued a synthetic credential with `pnpm auth:issue --role owner --alias Browser-owner-1440`, entered `/account`, refreshed, signed out while another tab was open, saw the reuse error, and signed in with a fresh credential. An operator went to `/ops` and saw Access denied at `/account`. Inspected Chromium captures at 1440×900 and 390×844 for the home link, sign-in, validation and reuse messages, both account views and denial. Keyboard, cookie flags, cross-tab state, no-store, spoofed forwarding headers and axe WCAG A/AA checks passed. The [local walkthrough](../README.md#sign-in) uses `https://localhost:5173/sign-in`.
 - **Regression and cleanup.** `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (5), `pnpm build`, `pnpm test:db` (8), `TRESTEL_API_PORT=53100 pnpm verify:health` (1) and `TRESTEL_API_PORT=53101 TRESTEL_WEB_PORT=53102 TRESTEL_PREVIEW_PORT=53103 pnpm test:browser` (9) passed. The regression runs used alternate loopback ports because the defaults were occupied. The verifier removed its disposable database and volume. Added the auth verifier to CI. Hosted CI and deployment verification remain open.
 - **Decisions and limits.** The issuer reuses accounts by role and case-sensitive alias. The one-minute login budget lives in the single API process and resets on restart. The HTTPS proxy supplies the client address, and the per-session CSRF token is derived from the opaque cookie secret. Account pages use in-memory identity and receive server responses with `Cache-Control: no-store`. Actual room and socket authorization and workload measurements remain later checks.
+
+### 05 Assessment authoring · 12 Dec 2026
+
+- **HTTP and data checks.** `pnpm test:assessment` passed all seven Node test entries and four Chromium cases. The [Node verifier](../scripts/verify-assessments.ts) compared the shared authoring and version response schemas with OpenAPI, round-tripped every field, and confirmed legacy seed readability. A concurrent save produced one 200 and one 409 `stale_version`. Malformed JSON returned 422 with the stored draft intact. UTF-8 overflows returned 413. Signed library and version cursors paginated in descending order and rejected reuse across owners or assessments. Foreign drafts and foreign version listings returned 404. Candidate and operator access was denied. The actual seeded candidate projection returned two public examples and four hidden cases as a count. The application role could neither read published hidden fixtures nor update published versions.
+- **Browser reproduction.** The verified HTTPS run used `https://localhost:56305/assessments`. Signed in as a synthetic owner, opened `/assessments/new` by keyboard, entered all fields, corrected malformed JSON, saved and reloaded `/assessments/<id>`. The candidate preview displayed injected HTML as text, public examples, constraints, starter and a hidden count. Private fixture values, reference source and rubric text stayed out of the preview. A second tab preserved its stale title through 409, copied it and reloaded the winning edit. Verified the 26th library item through Load more, and searched the loaded rows. Inspected the account entry, empty and populated library, editor, preview, invalid input, conflict, version history and foreign-draft states at 1440×900 and 390×844 and the preview at 1024×768. Axe WCAG A/AA and keyboard checks passed. The [local walkthrough](../README.md#author-an-assessment) uses `https://localhost:5173/assessments`.
+- **Regression and cleanup.** `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (5), `pnpm build`, `pnpm test:db` (8), `pnpm test:auth` (4 Node test entries and 4 Chromium cases), `TRESTEL_API_PORT=53100 pnpm verify:health` (1) and `TRESTEL_API_PORT=53101 TRESTEL_WEB_PORT=53102 TRESTEL_PREVIEW_PORT=53103 pnpm test:browser` (9) passed. The verifiers removed their disposable PostgreSQL containers and volumes. Hosted CI and deployment verification remain open.
+- **Decisions and limits.** The [contract](../docs/engineering/openapi.json) adds optional constraints and last-saved timestamps. [Migration 004](../packages/db/migrations/004_assessment_authoring.sql) adds authoring and version metadata grants and a version history index. Draft saves normalize fixture strings into JSONB, which can change formatting while preserving numeric precision. The page budget can return fewer drafts and cursor signatures reset when the API restarts. Custom validation and publication remain scheduled for [15](feature-specs/15-assessment-publication.spec.md).
 
 ## Release criteria
 

@@ -269,6 +269,11 @@ export function Account({ requiredRole }: { requiredRole: "owner" | "operator" }
           <p className="muted">
             Signed in as <strong>{identity.alias}</strong>
           </p>
+          {requiredRole === "owner" && (
+            <nav className="account-links" aria-label="Workspace">
+              <Link to="/assessments">Assessments</Link>
+            </nav>
+          )}
         </>
       ) : (
         <>

@@ -3004,6 +3004,10 @@
             },
             "minItems": 0,
             "maxItems": 4
+          },
+          "constraints": {
+            "type": "string",
+            "maxLength": 4000
           }
         },
         "required": [
@@ -3031,6 +3035,10 @@
           },
           "content": {
             "$ref": "#/components/schemas/Content"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
@@ -3310,6 +3318,10 @@
               "outputBytes"
             ],
             "additionalProperties": false
+          },
+          "constraints": {
+            "type": "string",
+            "maxLength": 4000
           }
         },
         "required": [

@@ -55,7 +55,7 @@ test("Feature 02 on disposable PostgreSQL", async (t) => {
   compose("up", "-d", "--wait", "--wait-timeout", "60", "postgres");
   const address = compose("port", "postgres", "5432");
   assert.match(address, /^127\.0\.0\.1:\d+$/);
-  assert.equal(cli("status"), "3 pending migrations, 0 applied");
+  assert.equal(cli("status"), "4 pending migrations, 0 applied");
   const prematureSeed = spawnSync(process.execPath, ["packages/db/src/cli.ts", "seed"], {
     env,
     encoding: "utf8",
@@ -63,7 +63,7 @@ test("Feature 02 on disposable PostgreSQL", async (t) => {
   assert.equal(prematureSeed.status, 1);
   assert.match(prematureSeed.stderr, /Run pnpm db:migrate/);
 
-  assert.match(cli("migrate"), /Applied 001_baseline.sql\nApplied 002_access.sql\nApplied 003_authentication.sql/);
+  assert.match(cli("migrate"), /Applied 001_baseline.sql\nApplied 002_access.sql\nApplied 003_authentication.sql\nApplied 004_assessment_authoring.sql/);
   assert.equal(cli("seed"), "First occurrence published, seed version 1.");
 
   const roles = ["migrator", "app", "room", "grader", "copilot", "cleanup"] as const;
@@ -172,7 +172,7 @@ test("Feature 02 on disposable PostgreSQL", async (t) => {
       assert.match(cli("seed"), /seed version 1/);
       assert.equal(
         cli("status"),
-        "0 pending migrations, 3 applied\n1 published seed, seed version 1",
+        "0 pending migrations, 4 applied\n1 published seed, seed version 1",
       );
       assert.deepEqual(await snapshot(), before);
     },
@@ -314,10 +314,12 @@ test("Feature 02 on disposable PostgreSQL", async (t) => {
           pool.query("DELETE FROM trestel.assessment_versions"),
           violation("42501"),
         );
-        await assert.rejects(
-          pool.query("SELECT draft FROM trestel.assessments"),
-          violation("42501"),
-        );
+        if (pool !== app) {
+          await assert.rejects(
+            pool.query("SELECT draft FROM trestel.assessments"),
+            violation("42501"),
+          );
+        }
         if (pool !== grader)
           await assert.rejects(
             pool.query("SELECT expected FROM trestel.test_cases"),

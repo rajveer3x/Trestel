@@ -1,4 +1,7 @@
+import { projectPublicProblem, type PublicProblem } from "@trestel/contracts";
 import { Pool, type PoolClient, type PoolConfig } from "pg";
+
+export type Position = { time: string; id: string };
 
 export function createPool(config: PoolConfig) {
   const pool = new Pool({
@@ -32,15 +35,7 @@ export async function inTransaction<T>(pool: Pool, work: (client: PoolClient) =>
   }
 }
 
-type Problem = {
-  versionId: string;
-  prompt: string;
-  starter: string;
-  language: "javascript";
-  hiddenCount: number;
-  limits: { cpuCores: number; memoryMiB: number; wallMs: number; outputBytes: number };
-  examples: { input: string; expected: string }[];
-};
+type Problem = PublicProblem & { versionId: string };
 
 // userId comes from a trusted session. Join the room before selecting its pinned projection.
 export async function readRoomProblem(pool: Pool, roomId: string, userId: string) {
@@ -58,7 +53,8 @@ export async function readRoomProblem(pool: Pool, roomId: string, userId: string
   `,
     [roomId, userId],
   );
-  return rows[0];
+  const problem = rows[0];
+  return problem && { versionId: problem.versionId, ...projectPublicProblem(problem) };
 }
 
 export async function readGradingCases(pool: Pool, versionId: string, mode: "run" | "submit") {

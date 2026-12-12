@@ -25,3 +25,4 @@ jobs:
       - run: pnpm --filter @trestel/web exec playwright install --with-deps chromium
       - run: pnpm test:browser
       - run: pnpm test:auth
+      - run: pnpm test:assessment
