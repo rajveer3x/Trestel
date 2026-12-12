@@ -3266,6 +3266,34 @@
             "enum": [
               "javascript"
             ]
+          },
+          "ownerAlias": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "guestAlias": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "invitation": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "id",
+              "expiresAt"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [

@@ -18,6 +18,10 @@
     "./rooms": {
       "development": "./src/rooms.ts",
       "default": "./dist/rooms.js"
+    },
+    "./invitations": {
+      "development": "./src/invitations.ts",
+      "default": "./dist/invitations.js"
     }
   },
   "dependencies": {

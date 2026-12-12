@@ -1073,3 +1073,31 @@ dialog::backdrop {
   }
   .interview-row > .muted { grid-column: 1 / -1; }
 }
+
+.invitation-access {
+  width: min(100%, 520px);
+}
+.invitation-disclosure {
+  display: grid;
+  gap: var(--space-2);
+}
+.invitation-disclosure h2 {
+  margin-top: var(--space-1);
+}
+.invitation-disclosure > .button {
+  justify-self: start;
+}
+.invite-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  width: fit-content;
+}
+.invite-choice input {
+  margin: 0;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  flex: none;
+  accent-color: var(--primary);
+}

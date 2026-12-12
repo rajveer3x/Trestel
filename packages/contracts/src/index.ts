@@ -49,3 +49,4 @@ export const identitySchema = {
 
 export * from "./assessments.ts";
 export * from "./rooms.ts";
+export * from "./invitations.ts";

@@ -32,6 +32,8 @@ Migration 005 adds a unique non-null room creation key per owner. Room creation 
 
 The administrator can install the reviewed seed for a provisioned local owner using `pnpm db:seed --owner-alias`. Each copy has its own immutable version ID and fixture set and a ledger entry. Repeating the command preserves existing drafts and publications.
 
+Migration 006 grants scoped writes for invitation admission, consent and access revocation. All three operations serialize on the room row. Redemption consumes the invitation, creates the candidate identity and participant, records the initial consent event, and inserts the guest session in one transaction. Later consent changes update the participant and append a `shared` event under the same lock. Repeating the same consent value adds no event. The event policy permits the app to insert only candidate consent events with a boolean `aiAllowed` payload.
+
 Room deletion revokes outstanding invitations and scoped guest sessions in the same transaction as the deletion marker. Private room reads and the copilot consent view exclude deleted rooms. Physical cleanup remains a later feature.
 
 ## Execution and reviewer evidence

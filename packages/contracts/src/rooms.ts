@@ -1,3 +1,4 @@
+import { invitationStatusSchema, type InvitationStatus } from "./invitations.ts";
 import type { Page } from "./assessments.ts";
 
 export const roomStates = ["lobby", "live", "ended"] as const;
@@ -17,6 +18,9 @@ export type Room = {
   startedAt?: string;
   endsAt?: string;
   endedAt?: string;
+  ownerAlias?: string;
+  guestAlias?: string;
+  invitation?: InvitationStatus;
   reviewStatus?: "draft" | "final";
 };
 
@@ -50,6 +54,9 @@ export const roomSchema = {
     createdAt: time,
     versionNumber: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
     language: { type: "string", enum: ["javascript"] },
+    ownerAlias: { type: "string", minLength: 1, maxLength: 64 },
+    guestAlias: { type: "string", minLength: 1, maxLength: 64 },
+    invitation: invitationStatusSchema,
   },
   required: ["id", "versionId", "title", "state", "durationMin", "guestJoined", "aiAllowed"],
   additionalProperties: false,

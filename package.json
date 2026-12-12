@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @trestel/web dev:stack",
-    "lint": "biome lint apps/api/src apps/api/test packages/contracts/src scripts packages/db/src packages/db/test apps/web/src apps/web/test apps/web/*.ts apps/web/auth-test apps/web/assessment-test apps/web/interview-test",
+    "lint": "biome lint apps/api/src apps/api/test packages/contracts/src scripts packages/db/src packages/db/test apps/web/src apps/web/test apps/web/*.ts apps/web/auth-test apps/web/assessment-test apps/web/interview-test apps/web/invitation-test",
     "typecheck": "tsc --noEmit --customConditions development && tsc -p apps/web",
     "test": "node --conditions=development --test apps/api/test/*.test.ts",
     "build": "tsc -p packages/contracts && tsc -p packages/db && tsc -p apps/api && pnpm --filter @trestel/web build",
@@ -25,7 +25,8 @@
     "auth:revoke": "node packages/db/src/cli.ts revoke",
     "test:auth": "node --conditions=development --test scripts/verify-auth.ts",
     "test:assessment": "node --conditions=development --test scripts/verify-assessments.ts",
-    "test:interviews": "node --conditions=development --test scripts/verify-interviews.ts"
+    "test:interviews": "node --conditions=development --test scripts/verify-interviews.ts",
+    "test:invitations": "node --conditions=development --test scripts/verify-invitations.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

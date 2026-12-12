@@ -16,6 +16,9 @@ type RoomRow = {
   started_at: Date | null;
   ends_at: Date | null;
   ended_at: Date | null;
+  owner_alias?: string;
+  guest_alias?: string | null;
+  invitation?: { id: string; expiresAt: string } | null;
   review_status?: "draft" | "final" | null;
 };
 type Viewer = { userId: string; role: "owner" | "candidate" };
@@ -49,6 +52,9 @@ function project(row: RoomRow): Room {
     ...(row.started_at && { startedAt: row.started_at.toISOString() }),
     ...(row.ends_at && { endsAt: row.ends_at.toISOString() }),
     ...(row.ended_at && { endedAt: row.ended_at.toISOString() }),
+    ...(row.owner_alias && { ownerAlias: row.owner_alias }),
+    ...(row.guest_alias && { guestAlias: row.guest_alias }),
+    ...(row.invitation && { invitation: row.invitation }),
     ...(row.review_status && { reviewStatus: row.review_status }),
   };
 }
@@ -56,12 +62,17 @@ function project(row: RoomRow): Room {
 async function readRoom(db: Pool | PoolClient, viewer: Viewer, id: string) {
   // The candidate query does not select review status at all.
   const owner = viewer.role === "owner";
+  const ownerFields = `, ${review}, (SELECT jsonb_build_object('id', i.id, 'expiresAt', i.expires_at)
+    FROM trestel.invites i WHERE i.room_id = r.id AND i.redeemed_at IS NULL
+      AND i.revoked_at IS NULL AND i.expires_at > clock_timestamp()) AS invitation`;
   const {
     rows: [row],
   } = await db.query<RoomRow>(
     `
-    SELECT ${fields}${owner ? `, ${review}` : ""}
+    SELECT ${fields}, u.alias AS owner_alias, g.alias AS guest_alias ${owner ? ownerFields : ""}
     ${joins}
+    JOIN trestel.users u ON u.id = r.owner_id
+    LEFT JOIN trestel.users g ON g.id = guest.user_id
     WHERE r.id = $1 AND r.deleted_at IS NULL AND ${owner ? "r.owner_id" : "guest.user_id"} = $2
   `,
     [id, viewer.userId],

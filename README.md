@@ -134,6 +134,14 @@ Issue the credential in an interactive terminal. The seed command reuses the sam
 
 Run `pnpm test:interviews` with Chromium installed to repeat the HTTP and browser acceptance checks, including tied timestamps and a dropped create response. The verifier removes its disposable database and volume.
 
+## Invite a candidate
+
+Run `pnpm db:migrate` and restart `pnpm dev`, then open an owned lobby from [Interviews](https://localhost:5173/interviews). Choose **Copy invitation** to issue a link that expires in 15 minutes. Use **Replace invitation** to copy a fresh link and revoke the previous one, or **Revoke invitation** to cancel it. The lobby shows that a link is active after refresh. Use **Replace invitation** if you need another copy.
+
+Open the replacement link in a separate browser profile or private window. The page at [https://localhost:5173/join](https://localhost:5173/join) removes the fragment as it loads. Enter a display name, read the code-history notice, leave **Allow AI assistance** off, and choose **Join lobby**. Opening the same invitation in a third profile should ask for a fresh link. The candidate can turn AI assistance on or off in the lobby. The owner sees the confirmed setting through the lobby refresh. The task becomes available through the Start workflow in Feature 08.
+
+Run `pnpm test:invitations` with Chromium installed to repeat the HTTPS browser race, privacy and consent checks on a disposable stack. The verifier removes its database and volume.
+
 ## Database
 
 Start the local PostgreSQL service and run the migration and seed commands from
@@ -147,7 +155,7 @@ pnpm db:seed
 pnpm db:status
 ```
 
-Expect `0 pending migrations, 5 applied` and `1 published seed, seed version 1` before installing any per-owner copies.
+Expect `0 pending migrations, 6 applied` and `1 published seed, seed version 1` before installing any per-owner copies.
 The first run loads the baseline, separate service grants and the reviewed
 30-minute First occurrence assessment. Repeating either command preserves
 existing data and the seed's IDs. The seed carries no sign-in credentials.
@@ -190,6 +198,8 @@ migration for subsequent schema changes.
 Migrations 003 and 004 add grants over existing tables. Migration 004 also adds an index for published version history. An application rollback can retain both migrations. To remove the grants or index, stop the affected API and reverse them in a new migration so the applied ledger stays valid.
 
 Migration 005 adds room creation grants and an optional request key on each room. An application rollback can retain the migration and existing rooms. To remove those grants or the key, stop room creation and use a new migration. Keep the key data if further create retries must still resolve to the original rooms.
+
+Migration 006 adds invitation and consent grants, an event insertion policy, and a deleted-room filter on the copilot consent view. Rollback can retain existing invitations, sessions and consent events. To remove the new permissions, stop invitation and consent writes and apply a forward migration. Keep the deleted-room filter while retained deleted records still exist.
 
 Before changes to retained data, stop writers and save a protected backup.
 The following example keeps the archive private and restores it into a new

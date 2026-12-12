@@ -150,8 +150,18 @@ export function SignIn() {
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLInputElement>(null);
 
-  if (session.state === "signed-in" && session.identity.role !== "candidate") {
-    return <Navigate replace to={accountPath(session.identity.role)} />;
+  if (session.state === "signed-in") {
+    const current = session.identity;
+    return (
+      <Navigate
+        replace
+        to={
+          current.role === "candidate" && current.roomId
+            ? `/rooms/${current.roomId}`
+            : accountPath(current.role)
+        }
+      />
+    );
   }
 
   function fieldError(message: string) {

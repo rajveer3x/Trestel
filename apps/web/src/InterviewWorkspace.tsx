@@ -1,6 +1,7 @@
 import { roomStates, type Room, type RoomPage, type RoomState } from "@trestel/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
+import { CandidateConsent, InviteControls } from "./LobbyAccess.tsx";
 import { interviewApi, InterviewRequestError } from "./interview-api.ts";
 import { useSession } from "./Session.tsx";
 import { AppShell } from "./shells.tsx";
@@ -153,7 +154,7 @@ export function InterviewWorkspace() {
   );
 }
 
-function RoomDetails({ roomId, owner }: { roomId: string; owner: boolean }) {
+function RoomDetails({ roomId, owner, csrf }: { roomId: string; owner: boolean; csrf: string }) {
   const [room, setRoom] = useState<Room>();
   const [state, setState] = useState<"loading" | "ready" | "unavailable" | "hidden">("loading");
   const pending = useRef<AbortController | null>(null);
@@ -187,6 +188,20 @@ function RoomDetails({ roomId, owner }: { roomId: string; owner: boolean }) {
     void reload();
     return () => pending.current?.abort();
   }, [reload]);
+
+  const inLobby = room?.state === "lobby";
+  useEffect(() => {
+    if (!inLobby) return;
+    function refreshVisible() {
+      if (document.visibilityState === "visible" && !pending.current) void reload(false);
+    }
+    const interval = window.setInterval(refreshVisible, 3000);
+    document.addEventListener("visibilitychange", refreshVisible);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", refreshVisible);
+    };
+  }, [inLobby, reload]);
 
   if (!room)
     return (
@@ -251,14 +266,14 @@ function RoomDetails({ roomId, owner }: { roomId: string; owner: boolean }) {
           <div>
             <dt>Interviewer</dt>
             <dd>
-              Interviewer
+              {room.ownerAlias ?? "Interviewer"}
               {owner && " (you)"}
             </dd>
           </div>
           <div>
             <dt>Candidate</dt>
             <dd>
-              {room.guestJoined ? "Joined" : "Waiting to join"}
+              {room.guestAlias ?? (room.guestJoined ? "Joined" : "Waiting to join")}
               {!owner && " (you)"}
             </dd>
           </div>
@@ -270,6 +285,19 @@ function RoomDetails({ roomId, owner }: { roomId: string; owner: boolean }) {
           </Button>
         )}
       </section>
+      {owner && room.state === "lobby" && !room.guestJoined && (
+        <InviteControls room={room} csrf={csrf} refresh={() => reload(false)} />
+      )}
+      {!owner && (
+        <CandidateConsent
+          room={room}
+          csrf={csrf}
+          apply={(allowed) => {
+            setRoom((current) => current && { ...current, aiAllowed: allowed });
+            void reload(false);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -295,6 +323,7 @@ export function InterviewRoom() {
         key={`${session.identity.userId}:${roomId}`}
         roomId={roomId}
         owner={owner}
+        csrf={session.identity.csrfToken}
       />
     </AppShell>
   );

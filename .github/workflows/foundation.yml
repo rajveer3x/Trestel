@@ -27,3 +27,4 @@ jobs:
       - run: pnpm test:auth
       - run: pnpm test:assessment
       - run: pnpm test:interviews
+      - run: pnpm test:invitations

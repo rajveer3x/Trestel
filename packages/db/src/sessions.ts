@@ -28,10 +28,10 @@ export async function insertSession(
   const {
     rows: [session],
   } = await client.query<Pick<SessionRow, "sessionId" | "expiresAt">>(
-    `INSERT INTO trestel.sessions (user_id, secret_hash, expires_at)
-     VALUES ($1, $2, clock_timestamp() + $3 * interval '1 second')
+    `INSERT INTO trestel.sessions (user_id, room_id, secret_hash, expires_at)
+     VALUES ($1, $2, $3, clock_timestamp() + $4 * interval '1 second')
      RETURNING id AS "sessionId", expires_at AS "expiresAt"`,
-    [identity.userId, sessionHash, sessionSeconds],
+    [identity.userId, identity.roomId, sessionHash, sessionSeconds],
   );
   if (!session) throw new Error("Session insert returned no row.");
   return { ...identity, ...session };

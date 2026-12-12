@@ -8,6 +8,7 @@ import { Account, SessionLayout, SignIn } from "./Session.tsx";
 import { AssessmentEditor } from "./AssessmentEditor.tsx";
 import { AssessmentLibrary } from "./AssessmentLibrary.tsx";
 import { InterviewRoom, InterviewWorkspace } from "./InterviewWorkspace.tsx";
+import { JoinInterview, captureInvitationFragment } from "./JoinInterview.tsx";
 import { NewInterview } from "./NewInterview.tsx";
 import { OwnerWorkspace } from "./OwnerWorkspace.tsx";
 import "./styles.css";
@@ -37,6 +38,7 @@ type AppRoute = RouteObject & {
   path?:
     | "/"
     | "/sign-in"
+    | "/join"
     | "/account"
     | "/ops"
     | "/assessments"
@@ -55,6 +57,7 @@ const routes: AppRoute[] = [
     element: <SessionLayout />,
     children: [
       { path: "/sign-in", element: <SignIn /> },
+      { path: "/join", element: <JoinInterview /> },
       { path: "/account", element: <Account requiredRole="owner" /> },
       { path: "/ops", element: <Account requiredRole="operator" /> },
       { path: "/rooms/:roomId", element: <InterviewRoom /> },
@@ -89,6 +92,8 @@ if (import.meta.env.DEV) {
     ),
   });
 }
+
+captureInvitationFragment();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing app root");

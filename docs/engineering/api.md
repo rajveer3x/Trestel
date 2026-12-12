@@ -35,7 +35,7 @@ A dash means no body. Types are named exactly as in the contract. Time is UTC. I
 | `POST /v1/rooms` | owner | NewRoom | 201 Room | Pin an owned publication. An optional UUID Idempotency-Key identifies the create attempt. |
 | `GET /v1/rooms/{roomId}` | pair | — | 200 Room | Omit reviewStatus for guests. |
 | `GET /v1/rooms/{roomId}/problem` | pair | — | 200 Problem | Available after Start. |
-| `DELETE /v1/rooms/{roomId}` | owner | — | 204 — | End access immediately and queue physical cleanup. |
+| `DELETE /v1/rooms/{roomId}` | owner | — | 204 — | Revoke access immediately and make the room eligible for physical cleanup. |
 | `POST /v1/rooms/{roomId}/invites` | owner | — | 201 Invite | Replace an unused lobby invite. |
 | `DELETE /v1/rooms/{roomId}/invites/{inviteId}` | owner | — | 204 — |  |
 | `PUT /v1/rooms/{roomId}/consent` | candidate | Consent | 200 Consent | Revocation stops queued model calls. |
@@ -95,6 +95,8 @@ Reusing that key with a changed body yields HTTP 409.
 For 400, 413, 415 or 422 correct the body. For 401 return to sign-in. For 403 or 404 stop. For 409 reload current state without discarding unsaved edits. Honor Retry-After on 429. Back off on 503 and reconcile uncertain writes before retrying. Never expose raw driver errors.
 
 Room creation accepts an optional UUID `Idempotency-Key` per owner. After an uncertain response, query `GET /v1/rooms?creationKey=<key>` before resending. A matching retry returns the existing accessible room. Reusing the key with another owned publication returns 409 `key_conflict`. Keys are retained with the rooms. Room responses include the pinned publication number, language and creation time. Guest presence reflects the candidate participant row. Review status appears only in the owner projection.
+
+Copy the newly issued invitation as `/join#token=<token>`. Only the issuance response returns the secret. The join client replaces the current history entry before the router starts and sends the token in the JSON redemption body. Invalid, expired, replaced, revoked, used or occupied invitations return the same 409 `invite_unavailable` response. The API allows five failed redemption attempts per source per minute and supplies `Retry-After` on 429. Room detail adds the participants’ display names and an owner-only invitation summary with the ID and expiry. The client checks the room every three seconds while a lobby tab is visible.
 
 The HTTP body ceiling is 26 MiB for assessment authoring and 128 KiB for other JSON requests. Enforce source byte limits after decoding. Fixture input and expected are JSON-encoded strings. Parse once to JSON values before storing. Cap the decoded input at 2 MiB per case. Compare exactly one parsed JSON integer for the reference task. Require at least one public and one hidden case on publish. Allow incomplete authoring drafts. Keep draft-only reference source off all published projections. An owner can prepare a draft manually. A successful validation must refer to the current edit version and runtime digest.
 
